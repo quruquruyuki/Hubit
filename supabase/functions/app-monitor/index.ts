@@ -60,7 +60,7 @@ const TARGETS: Target[] = [
   { app: "book-clip", repo: "Booklip", name: "Booklip", fns: ["book-clip"] },
   { app: "nomikai", repo: "Tipsee", name: "Tipsee", fns: ["nomikai"] },
   { app: "copipe", repo: "Clipchain", name: "Clipchain", fns: [] },
-  { app: "study", repo: "Lerno", name: "Lerno", fns: ["study", "study-lesson", "study-push"] },
+  { app: "study", repo: "Lerno", name: "Lerno", fns: ["study", "study-lesson", "study-plan", "study-push"] },
   { app: "okuru", repo: "Okuru", name: "Okuru", fns: ["okuru"] },
   { app: "suikou", repo: "Drafinal", name: "Drafinal", fns: ["suikou"] },
   { app: "menkai", repo: "MRoute", name: "MRoute", fns: ["menkai"] },
@@ -73,7 +73,7 @@ const TARGETS: Target[] = [
   { app: "bunken", repo: "Pubsevier", name: "Pubsevier", fns: ["bunken"] },
   { app: "mindmap-voice", repo: "Speaktree", name: "Speaktree", fns: ["mindmap-voice"] },
   { app: "wakeup", repo: "Wakelap", name: "Wakelap", fns: ["wakeup"] },
-  { app: "deepbook", repo: "Deepreader", name: "Deepreader", fns: ["deepbook", "deepbook-text"] },
+  { app: "deepbook", repo: "Deepreader", name: "Deepreader", fns: ["deepbook", "deepbook-text", "deepbook-voice"] },
   { app: "photo-toolbox", repo: "Lenskit", name: "Lenskit", fns: [] }, // 関数なし（端末の中だけで動く）
   { app: "app-settings", repo: "Orbix", name: "Orbix", fns: ["app-settings"], fresh: [
     { label: "update-fx（ドル円の毎朝の更新）", app: "global", key: "usd_jpy", hours: 30 },

@@ -374,7 +374,7 @@ const SERVICES = {
   "book-clip":     { fn:["book-clip"], svc:[OAI, ANT, NOTION, ["Google Books API（任意）", "https://console.cloud.google.com/apis/credentials", "GOOGLE_BOOKS_KEY。表紙・本の情報"], ["国立国会図書館サーチ", "https://ndlsearch.ndl.go.jp/", "登録不要。本の情報"]] },
   "nomikai":       { fn:["nomikai"], svc:[OAI, ANT, NOTION] },
   "copipe":        { fn:[], svc:[["外部サービスなし", "", "定型文は Supabase の表 cp_sets / cp_items"]] },
-  "study":         { fn:["study", "study-lesson", "study-push"], svc:[ANT, OAI, ["Google Gemini（AIの声）", "https://aistudio.google.com/apikey", "GEMINI_API_KEY。AIの声の読み上げ（2026-12 に OpenAI から切り替え）"], NOTION, ["通知（Web Push）", "", "鍵（VAPID）はGritlogと共通"]] },
+  "study":         { fn:["study", "study-lesson", "study-plan", "study-push"], svc:[ANT, OAI, ["Google Gemini（AIの声）", "https://aistudio.google.com/apikey", "GEMINI_API_KEY。AIの声の読み上げ（2026-12 に OpenAI から切り替え）"], NOTION, ["通知（Web Push）", "", "鍵（VAPID）はGritlogと共通"]] },
   "okuru":         { fn:["okuru"], svc:[
     ["Cloudflare Realtime（TURN 中継）", "https://dash.cloudflare.com/", "Realtime → TURN。CF_TURN_KEY_ID・CF_TURN_API_TOKEN。携帯回線どうしなど直接つながらないときの中継。アカウントはGoogleでログイン、支払いはPayPal"],
     ["STUN（無料・登録不要）", "", "stun.cloudflare.com:3478 ／ stun.l.google.com:19302。自分の通信経路を調べるだけ"],
@@ -391,7 +391,7 @@ const SERVICES = {
     ["家族のアカウント", "https://supabase.com/dashboard/project/oqtyorwlrnrcyjxiassg/functions/secrets", "FAMILY_EMAILS（または HB_ALLOWED_EMAILS）に家族のログイン用メール（カンマ区切り）。案は家族で共有。案は表 hb_plans、家具は hb_furn、家族の登録は hb_members"],
     ["three.js・PDF.js（CDN）", "https://cdnjs.cloudflare.com/", "3D表示とPDFの読み込み。登録不要"]] },
   "yugen":         { fn:["yugen"], svc:[ANT, ["Notion インテグレーション", "https://www.notion.so/profile/integrations", "NOTION_API_KEY。Book List（読むだけ）と Yearly Goals（ステータスだけ書き込む）に「接続」が必要"], PUSH] },
-  "deepbook":      { fn:["deepbook", "deepbook-text"], svc:[ANT, NOTION, ["Booklip の関数 book-clip", "https://quruquruyuki.github.io/Booklip/", "本の検索・追加・Pointsへの追記・表紙は book-clip を呼ぶ"], ["端末の中の文字認識（NDLOCR-Lite）", "", "無料・登録不要。初回だけ約55MB。PDFと読み取った文字は端末の中だけ"]] },
+  "deepbook":      { fn:["deepbook", "deepbook-text", "deepbook-voice"], svc:[ANT, NOTION, ["Google Cloud Text-to-Speech（章の読み上げ）", "https://console.cloud.google.com/apis/credentials", "GOOGLE_TTS_KEY。毎月の無料枠：自然な声（Chirp 3: HD）100万字・軽い声（WaveNet）400万字。超えると100万字あたり $30／$4"], ["Booklip の関数 book-clip", "https://quruquruyuki.github.io/Booklip/", "本の検索・追加・Pointsへの追記・表紙は book-clip を呼ぶ"], ["端末の中の文字認識（NDLOCR-Lite）", "", "無料・登録不要。初回だけ約55MB。PDFと読み取った文字は端末の中だけ"]] },
   "stash":         { fn:["stash"], svc:[ANT, ["OpenAI（意味検索の埋め込み）", "https://platform.openai.com/api-keys", "OPENAI_API_KEY"], ["microlink（スクショ）", "https://microlink.io/", "登録不要の無料枠（1日50回）"], ["Google PageSpeed Insights（スクショの予備）", "https://console.cloud.google.com/apis/credentials", "GOOGLE_PSI_KEY"]] },
 };
 const FN_URL = slug => `https://supabase.com/dashboard/project/oqtyorwlrnrcyjxiassg/functions/${slug}`;
