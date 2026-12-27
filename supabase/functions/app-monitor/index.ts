@@ -73,6 +73,7 @@ const TARGETS: Target[] = [
   { app: "bunken", repo: "Pubsevier", name: "Pubsevier", fns: ["bunken"] },
   { app: "mindmap-voice", repo: "Speaktree", name: "Speaktree", fns: ["mindmap-voice"] },
   { app: "wakeup", repo: "Wakelap", name: "Wakelap", fns: ["wakeup"] },
+  { app: "deepbook", repo: "Deepreader", name: "Deepreader", fns: ["deepbook", "deepbook-text"] },
   { app: "photo-toolbox", repo: "Lenskit", name: "Lenskit", fns: [] }, // 関数なし（端末の中だけで動く）
   { app: "app-settings", repo: "Orbix", name: "Orbix", fns: ["app-settings"], fresh: [
     { label: "update-fx（ドル円の毎朝の更新）", app: "global", key: "usd_jpy", hours: 30 },

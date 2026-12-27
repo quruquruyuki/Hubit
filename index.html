@@ -264,6 +264,7 @@ const APPS = [
   { id:"mindmap-voice", repo:"Speaktree", name:"Speaktree", desc:"話すとAIがマインドマップにする", origin:"speak（話す）＋tree（木）" },
   { id:"bunken", repo:"Pubsevier", name:"Pubsevier", desc:"英語の論文を対訳で読む・探す・車で聞く", origin:"PubMed＋Elsevier（論文の検索サイトと出版社）" },
   { id:"money-flow", repo:"Homeflow", name:"Homeflow", desc:"住まいの収支（お金の流れ）", origin:"home（住まい）＋flow（流れ）" },
+  { id:"deepbook", repo:"Deepreader", name:"Deepreader", desc:"自炊した本（PDF）をiPadで読み切る。線・ノート・Book Listへの追記", origin:"deep（深く）＋reader（読む人）" },
 ];
 // リポジトリ名が設定の app 名と大文字・小文字で違うアプリは repo で指定する
 const repoName = id => APPS.find(a => a.id === id)?.repo || id;
@@ -390,6 +391,7 @@ const SERVICES = {
     ["家族のアカウント", "https://supabase.com/dashboard/project/oqtyorwlrnrcyjxiassg/functions/secrets", "FAMILY_EMAILS（または HB_ALLOWED_EMAILS）に家族のログイン用メール（カンマ区切り）。案は家族で共有。案は表 hb_plans、家具は hb_furn、家族の登録は hb_members"],
     ["three.js・PDF.js（CDN）", "https://cdnjs.cloudflare.com/", "3D表示とPDFの読み込み。登録不要"]] },
   "yugen":         { fn:["yugen"], svc:[ANT, ["Notion インテグレーション", "https://www.notion.so/profile/integrations", "NOTION_API_KEY。Book List（読むだけ）と Yearly Goals（ステータスだけ書き込む）に「接続」が必要"], PUSH] },
+  "deepbook":      { fn:["deepbook", "deepbook-text"], svc:[ANT, NOTION, ["Booklip の関数 book-clip", "https://quruquruyuki.github.io/Booklip/", "本の検索・追加・Pointsへの追記・表紙は book-clip を呼ぶ"], ["端末の中の文字認識（NDLOCR-Lite）", "", "無料・登録不要。初回だけ約55MB。PDFと読み取った文字は端末の中だけ"]] },
   "stash":         { fn:["stash"], svc:[ANT, ["OpenAI（意味検索の埋め込み）", "https://platform.openai.com/api-keys", "OPENAI_API_KEY"], ["microlink（スクショ）", "https://microlink.io/", "登録不要の無料枠（1日50回）"], ["Google PageSpeed Insights（スクショの予備）", "https://console.cloud.google.com/apis/credentials", "GOOGLE_PSI_KEY"]] },
 };
 const FN_URL = slug => `https://supabase.com/dashboard/project/oqtyorwlrnrcyjxiassg/functions/${slug}`;
