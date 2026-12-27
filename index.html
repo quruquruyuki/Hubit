@@ -189,7 +189,7 @@
     <details class="more">
       <summary>料金の単価（一覧・編集）</summary>
       <table id="priceTable"></table>
-      <div class="hint" style="margin-top:6px">トークン単位は100万トークンあたりのドル（in＝入力、ain＝音声入力、out＝出力）。分単位は1分あたりのドル。</div>
+      <div class="hint" style="margin-top:6px">トークン単位は100万トークンあたりのドル（in＝入力、ain＝音声入力、out＝出力）。分単位は1分あたりのドル。どれも標準（Standard）の値段。Gemini は 2027-01-01 からの値段（2026年中は半額）。Haiku 5.5 は1回の入力が10万トークンを超えると5倍。gpt-image の in は文字の入力、out は画像の出力（画像の入力は $8）。</div>
       <textarea id="priceJson" spellcheck="false"></textarea>
       <div class="row"><button class="primary" id="priceSave">料金表を保存</button></div>
     </details>
@@ -235,7 +235,7 @@ const $ = id => document.getElementById(id);
 const toast = (m, ms=2500, type) => Motion.toast(m, { ms, type: type || (ms >= 3500 ? "error" : "ok") });
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 
-// アプリの一覧（id は共通設定の app 名＝リポジトリ名）。AIを使わないアプリは「開く」だけ。origin は名前の由来
+// アプリの一覧（id は共通設定の app 名。違うときは cfg に書く）。AIを使わないアプリは「開く」だけ。origin は名前の由来
 const APPS = [
   { id:"minutes", repo:"Minutes",      name:"Minutes",      desc:"録音・文字起こし（会議・セミナー・商談）", origin:"minutes＝英語で「議事録」" },
   { id:"quick-note", repo:"Jotion",    name:"Jotion", desc:"Notionへのクイック入力", origin:"jot（さっと書き留める）＋Notion" },
@@ -260,8 +260,8 @@ const APPS = [
   { id:"payscope", repo:"Payscope", name:"Payscope", desc:"給与明細を撮ると、計算の確認と前月との違いを一枚に", origin:"pay（給与）＋scope（のぞいて見る道具）" },
   { id:"wakeup", repo:"Wakelap", name:"Wakelap", desc:"5:30のライトから体を起こすまでの時間を記録", origin:"wake（起きる）＋lap（ラップタイム）。起きるまでのタイム" },
   { id:"photo-toolbox", repo:"Lenskit", name:"Lenskit", desc:"撮影情報の枠つけ・配色パレットなど", origin:"lens（レンズ）＋kit（道具一式）" },
-  { id:"kampo-kurabe", repo:"Kampare", name:"Kampare", desc:"同じ処方を各社で比べる", origin:"Kampo（漢方）＋compare（比べる）" },
-  { id:"mindmap-voice", repo:"Speaktree", name:"Speaktree", desc:"話すとAIがマインドマップにする", origin:"speak（話す）＋tree（木）" },
+  { id:"kampo-kurabe", cfg:"kampo", repo:"Kampare", name:"Kampare", desc:"同じ処方を各社で比べる", origin:"Kampo（漢方）＋compare（比べる）" },
+  { id:"mindmap-voice", cfg:"mindmap", repo:"Speaktree", name:"Speaktree", desc:"話すとAIがマインドマップにする", origin:"speak（話す）＋tree（木）" },
   { id:"bunken", repo:"Pubsevier", name:"Pubsevier", desc:"英語の論文を対訳で読む・探す・車で聞く", origin:"PubMed＋Elsevier（論文の検索サイトと出版社）" },
   { id:"money-flow", repo:"Homeflow", name:"Homeflow", desc:"住まいの収支（お金の流れ）", origin:"home（住まい）＋flow（流れ）" },
   { id:"deepbook", repo:"Deepreader", name:"Deepreader", desc:"自炊した本（PDF）をiPadで読み切る。線・ノート・Book Listへの追記", origin:"deep（深く）＋reader（読む人）" },
@@ -407,7 +407,7 @@ function render() {
   renderMonitor();
   // アプリ
   $("apps").innerHTML = APPS.map(a => {
-    const rows = SETTINGS.filter(s => s.app===a.id);
+    const rows = SETTINGS.filter(s => s.app===(a.cfg || a.id)); // cfg＝共通設定の app 名が id と違うとき
     const open = `<a class="open" href="${urlOf(a.id)}" target="_blank" rel="noopener">開く</a>`;
     const brief = rows.length ? [...new Set(rows.filter(s => s.key !== "tts_voice").map(s => String(s.value)))].join("・") : `${a.desc}・AIなし`;
     const hasNews = rows.some(s => noticeFor(s)) || monState(a.id) === "ng";
