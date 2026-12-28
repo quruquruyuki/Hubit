@@ -193,7 +193,14 @@
     <div class="hb-panel" id="hbPanel"></div>
     <div class="hb-legend" id="hbLegend"></div>
     <div class="row"><button class="small" id="hbAdd">＋ 習慣を足す</button></div>
-    <div class="hint" style="margin-top:6px">運動・読書・勉強・日記・早起き・英会話は、各アプリの記録から自動でつきます（早起きは Wakelap で6:00までに「起きた」を押せた日）。プロテインなど手でつける習慣は、日付を選んで丸をタップ。</div>
+    <details class="monok" id="hbEbook"><summary>Kindle・Kobo の読書も数える（ショートカット）</summary>
+      <div class="hint" style="margin-top:8px;line-height:1.8">iPhone・iPad の「ショートカット」アプリ →「オートメーション」→「＋」→「App」で、Kindle と Kobo を選び、<b>「開いたとき」</b>で作ります。「すぐに実行」にして、アクションは「URLの内容を取得」に下の<b>開いたとき</b>のURLを入れます。同じように<b>「閉じたとき」</b>のオートメーションも作り、<b>閉じたとき</b>のURLを入れます。開いていた時間が合わせて5分以上の日は「読書」に付きます（3時間を超える分は数えません）。読む端末ごとに作ってください。</div>
+      <label>開いたとき</label><div class="row" style="margin-top:0"><input id="hbUrlOpen" readonly style="flex:1;font-size:12px"><button class="small" data-copy="hbUrlOpen">コピー</button></div>
+      <label>閉じたとき</label><div class="row" style="margin-top:0"><input id="hbUrlClose" readonly style="flex:1;font-size:12px"><button class="small" data-copy="hbUrlClose">コピー</button></div>
+      <div class="hint" id="hbEbookLast" style="margin-top:8px"></div>
+      <div class="hint" style="margin-top:4px">URLには合言葉が入っています。ほかの人には教えないでください。</div>
+    </details>
+    <div class="hint" style="margin-top:6px">運動・読書・勉強・日記・早起き・英会話は、各アプリの記録から自動でつきます（読書は Deepreader と、下の設定をすれば Kindle・Kobo も。早起きは Wakelap で6:00までに「起きた」を押せた日）。プロテインなど手でつける習慣は、日付を選んで丸をタップ。</div>
   </div>
 
   <h2>アプリ</h2>
@@ -655,6 +662,18 @@ async function hbEdit(id) {
     await loadHabits();
   } catch (e) { toast(e.message, 4000); }
 }
+$("hbEbook").ontoggle = async () => {
+  if (!$("hbEbook").open) return;
+  try {
+    const d = await hapi({ action:"shortcut" });
+    $("hbUrlOpen").value = d.open; $("hbUrlClose").value = d.close;
+    $("hbEbookLast").textContent = d.last ? `最後に届いた知らせ：${d.last.event === "open" ? "開いた" : "閉じた"}（${fmtAt(d.last.at)}）` : "まだ知らせは届いていません";
+  } catch (e) { toast(e.message, 4000); }
+};
+document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
+  const v = $(b.dataset.copy).value; if (!v) return;
+  try { await navigator.clipboard.writeText(v); toast("コピーしました"); } catch { $(b.dataset.copy).select(); toast("選択しました。長押しでコピーしてください", 3500); }
+});
 $("hbPrev").onclick = () => { HB.m--; if (HB.m < 0) { HB.m = 11; HB.y--; } HB.sel = ymd(new Date(HB.y, HB.m, 1)); loadHabits(); };
 $("hbNext").onclick = () => { HB.m++; if (HB.m > 11) { HB.m = 0; HB.y++; } const t = new Date(); HB.sel = (HB.y === t.getFullYear() && HB.m === t.getMonth()) ? todayStr() : ymd(new Date(HB.y, HB.m, 1)); loadHabits(); };
 async function load() {

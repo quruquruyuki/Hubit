@@ -1,13 +1,15 @@
 // Orbix の「習慣」ページ用の関数（習慣トラッカー）
 // ほかのアプリの記録から「その日にやったか」を自動で拾い、手でつける習慣（プロテインなど）と合わせて返す。
 //   運動   … Gritlog（wl_workouts.date）
-//   読書   … Deepreader（dp_items の kind=session。読み始めた時刻の日本の日付。1分以上）
+//   読書   … Deepreader（dp_items の kind=session。1分以上）か、Kindle・Kobo など電子書籍アプリを5分以上開いた日
+//            （iPhone・iPad のショートカットのオートメーションが、アプリを開いた・閉じたときに
+//             GET ?k=合言葉&e=open / e=close を送る。表 ht_app_events、合言葉は ht_config の shortcut_key）
 //   勉強   … Lerno（sd_sessions.day）
 //   日記   … Pastalk（Notion の Diary データベースの Date）
 //   早起き … Wakelap（wu_wakeups.woke_at が日本時間 6:00 までなら達成。時刻も返す）
 //   英会話 … Lingrow（ek_sessions.created_at の日本の日付）
 // 手でつける習慣は表 ht_habits / ht_checks（RLS有効・ポリシーなし＝この関数からだけ読み書き）
-// action: month（from〜to の記録）/ toggle（手の習慣の1日をつける・外す）/ add / rename / remove（手の習慣）
+// action: month（from〜to の記録）/ shortcut（ショートカット用のURL）/ toggle（手の習慣の1日をつける・外す）/ add / rename / remove（手の習慣）
 // 使うシークレット: ALLOWED_EMAIL / NOTION_API_KEY / NOTION_DATABASE_ID（どれもほかのアプリと共通）
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -50,7 +52,7 @@ const endUtc = (d: string) => new Date(Date.parse(d + "T00:00:00Z") + 15 * 3600e
 
 export const AUTO = [
   { id: "workout", name: "運動", icon: "💪", color: "#0f7b6c", app: "Gritlog" },
-  { id: "reading", name: "読書", icon: "📖", color: "#d9730d", app: "Deepreader" },
+  { id: "reading", name: "読書", icon: "📖", color: "#d9730d", app: "Deepreader・Kindle・Kobo" },
   { id: "study", name: "勉強", icon: "✏️", color: "#2383e2", app: "Lerno" },
   { id: "diary", name: "日記", icon: "📝", color: "#9065b0", app: "Pastalk" },
   { id: "wakeup", name: "早起き", icon: "☀️", color: "#cb912f", app: "Wakelap" },
@@ -72,6 +74,23 @@ async function workout(uid: string, from: string, to: string): Promise<Days> {
   for (const r of data ?? []) d[r.date] = true;
   return d;
 }
+// 電子書籍アプリを開いていた分数（日本の日付ごと）。開いた→閉じたの組だけ数え、3時間を超える組は数えない
+async function ebookMinutes(from: string, to: string): Promise<Record<string, number>> {
+  const { data, error } = await db.from("ht_app_events").select("event,at").gte("at", startUtc(from)).lt("at", endUtc(to)).order("at").limit(10000);
+  if (error) throw error;
+  const min: Record<string, number> = {};
+  const ev = data ?? [];
+  for (let i = 0; i < ev.length; i++) {
+    if (ev[i].event !== "open") continue;
+    const next = ev[i + 1];
+    if (!next || next.event !== "close") continue;
+    const ms = Date.parse(next.at) - Date.parse(ev[i].at);
+    if (ms <= 0 || ms > 3 * 3600e3) continue;
+    const day = jstDay(ev[i].at);
+    min[day] = (min[day] ?? 0) + ms / 60000;
+  }
+  return min;
+}
 async function reading(uid: string, from: string, to: string): Promise<Days> {
   // 読み始めた時刻（ミリ秒）で絞る。前後1日を広めに取ってから日本の日付で数える
   const lo = Date.parse(startUtc(from)), hi = Date.parse(endUtc(to));
@@ -84,8 +103,14 @@ async function reading(uid: string, from: string, to: string): Promise<Days> {
     const day = jstDay(s.start);
     sec[day] = (sec[day] ?? 0) + (Number(s.sec) || 0);
   }
+  let eb: Record<string, number> = {};
+  try { eb = await ebookMinutes(from, to); } catch (e) { console.error(e); }
   const d: Days = {};
-  for (const [day, n] of Object.entries(sec)) if (n >= 60) d[day] = `${Math.round(n / 60)}分`;
+  for (const day of new Set([...Object.keys(sec), ...Object.keys(eb)])) {
+    const dr = (sec[day] ?? 0) >= 60 ? Math.round(sec[day] / 60) : 0, ek = (eb[day] ?? 0) >= 5 ? Math.round(eb[day]) : 0;
+    if (!dr && !ek) continue;
+    d[day] = [dr ? `${dr}分` : "", ek ? `電子書籍${ek}分` : ""].filter(Boolean).join("・");
+  }
   return d;
 }
 async function study(uid: string, from: string, to: string): Promise<Days> {
@@ -150,10 +175,26 @@ async function manual(uid: string, from: string, to: string) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  // ショートカットから（電子書籍アプリを開いた・閉じた）。ログインの代わりに合言葉で確かめる
+  if (req.method === "GET") {
+    const u = new URL(req.url), k = u.searchParams.get("k") ?? "", e = u.searchParams.get("e") ?? "";
+    const { data: c } = await db.from("ht_config").select("value").eq("key", "shortcut_key").maybeSingle();
+    if (!c?.value || k !== c.value) return json({ error: "合言葉が違います" }, 403);
+    if (e !== "open" && e !== "close") return json({ error: "e は open か close です" }, 400);
+    const { error } = await db.from("ht_app_events").insert({ event: e, app: String(u.searchParams.get("a") ?? "ebook").slice(0, 20) });
+    if (error) return json({ error: error.message }, 500);
+    return json({ ok: true });
+  }
   if (req.method !== "POST") return json({ error: "POSTのみ対応" }, 405);
   try {
     const uid = await whoami(req);
     const b = await req.json().catch(() => ({}));
+    if (b.action === "shortcut") {
+      const { data: c } = await db.from("ht_config").select("value").eq("key", "shortcut_key").maybeSingle();
+      const base = `${SB_URL}/functions/v1/habits?k=${c?.value ?? ""}`;
+      const { data: last } = await db.from("ht_app_events").select("event,at").order("at", { ascending: false }).limit(1);
+      return json({ open: base + "&e=open", close: base + "&e=close", last: last?.[0] ?? null });
+    }
     if (b.action === "month") {
       if (!isDay(b.from) || !isDay(b.to) || b.from > b.to) throw new HttpError(400, "日付の範囲が正しくありません");
       const [w, r, s, di, wu, en, man] = await Promise.all([
