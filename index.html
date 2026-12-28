@@ -166,6 +166,8 @@
   .hb-row .st.ok { color:#0f7b6c; font-weight:600; }
   .hb-tg { width:34px; height:34px; border-radius:50%; padding:0; font-size:16px; display:flex; align-items:center; justify-content:center; }
   .hb-tg.on { background:#0f7b6c; border-color:#0f7b6c; color:#fff; }
+  .hb-tg.fx { box-shadow:0 0 0 2px #fff, 0 0 0 3px #d9730d; }
+  .hb-row .ed-sp { width:31px; flex:none; }
   .hb-legend { margin-top:12px; display:flex; flex-direction:column; gap:2px; }
   .hb-legend .lg { display:flex; align-items:center; gap:8px; font-size:13px; padding:5px 0; }
   .hb-legend .lg i { width:9px; height:9px; border-radius:50%; flex:none; }
@@ -213,7 +215,7 @@
       <div class="hint" id="hbEbookLast" style="margin-top:8px"></div>
       <div class="hint" style="margin-top:4px">URLには合言葉が入っています。ほかの人には教えないでください。</div>
     </details>
-    <div class="hint" style="margin-top:6px">運動・読書・勉強・日記・早起き・英会話は、各アプリの記録から自動でつきます（読書は Deepreader と、下の設定をすれば Kindle・Kobo も。早起きは Wakelap で6:00までに「起きた」を押せた日）。プロテインなど手でつける習慣は、日付を選んで丸をタップ。</div>
+    <div class="hint" style="margin-top:6px">運動・読書・勉強・日記・早起き・英会話は、各アプリの記録から自動でつきます（読書は Deepreader と、下の設定をすれば Kindle・Kobo も。早起きは Wakelap で6:00までに「起きた」を押せた日）。プロテインなど手でつける習慣は、日付を選んで丸をタップ。自動の習慣も、記録が抜けた日や違う日は、日付を選んで丸をタップすると手で直せます（直した日は丸がオレンジの輪で囲まれ、もう一度タップするとアプリの記録に戻ります）。</div>
   </div>
 
   </section>
@@ -647,12 +649,14 @@ function renderHabits() {
     const note = typeof v === "string" ? v : "";
     const n = Object.keys(h.days || {}).filter(k => k.startsWith(pre)).length, st = hbStreak(h);
     const sub = [h.auto ? esc(h.app) + "から自動" : "手でつける", `今月${n}日`, st ? `${st}日連続` : ""].filter(Boolean).join("・");
+    const fx = h.auto && h.fix?.[sel];
     const right = h.auto
-      ? `<span class="st${ok?" ok":""}">${ok ? "✓ " + esc(note) : (h.error ? "読めません" : "—")}</span>`
+      ? `<span class="st${ok?" ok":""}">${fx ? (ok ? "手でつけた" : "手で外した") : ok ? esc(note) : (h.error ? "読めません" : "")}</span><button class="hb-tg${ok?" on":""}${fx?" fx":""}" data-fix="${h.id}" aria-label="${esc(h.name)}を直す" ${sel>today?"disabled":""}>${ok?"✓":""}</button><span class="ed-sp"></span>`
       : `<button class="hb-tg${ok?" on":""}" data-id="${h.id}" aria-label="${esc(h.name)}をつける" ${sel>today?"disabled":""}>${ok?"✓":""}</button><button class="ed" data-id="${h.id}" aria-label="${esc(h.name)}を編集">…</button>`;
     return `<div class="hb-row"><span class="ic">${hbIc(h)}</span><span class="nm">${esc(h.name)}<small>${sub}</small></span>${right}</div>`;
   }).join("");
-  $("hbPanel").querySelectorAll(".hb-tg").forEach(b => b.onclick = () => hbToggle(b.dataset.id, b));
+  $("hbPanel").querySelectorAll(".hb-tg[data-id]").forEach(b => b.onclick = () => hbToggle(b.dataset.id, b));
+  $("hbPanel").querySelectorAll(".hb-tg[data-fix]").forEach(b => b.onclick = () => hbFix(b.dataset.fix));
   $("hbPanel").querySelectorAll(".ed").forEach(b => b.onclick = () => hbEdit(b.dataset.id));
 }
 async function hbToggle(id, btn) {
@@ -662,6 +666,18 @@ async function hbToggle(id, btn) {
   renderHabits();
   try { await hapi({ action:"toggle", id, day:HB.sel, on }); }
   catch (e) { if (on) delete h.days[HB.sel]; else h.days[HB.sel] = true; renderHabits(); toast(e.message, 4000); }
+}
+// 自動の習慣を1日だけ手で直す。アプリの記録と同じに戻ったら、直した記録は消す
+async function hbFix(id) {
+  const h = HB.data.auto.find(x => x.id === id); if (!h) return;
+  const day = HB.sel, before = { days:{ ...h.days }, fix:{ ...(h.fix || {}) } };
+  const done = h.days[day] == null, raw = h.fix?.[day] ? h.fix[day].raw : !done;
+  h.fix = h.fix || {};
+  if (done === raw) delete h.fix[day]; else h.fix[day] = { done, raw };
+  if (done) h.days[day] = h.fix[day] ? "手で" : true; else delete h.days[day];
+  renderHabits();
+  try { await hapi({ action:"fix", habit:id, day, done: done === raw ? null : done }); if (done === raw) loadHabits(); }
+  catch (e) { h.days = before.days; h.fix = before.fix; renderHabits(); toast(e.message, 4000); }
 }
 const HB_COLORS = ["#64473a","#2383e2","#0f7b6c","#d9730d","#9065b0","#e03e3e","#cb912f","#c14c8a"];
 $("hbAdd").onclick = async () => {

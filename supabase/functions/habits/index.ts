@@ -9,7 +9,8 @@
 //   早起き … Wakelap（wu_wakeups.woke_at が日本時間 6:00 までなら達成。時刻も返す）
 //   英会話 … Lingrow（ek_sessions.created_at の日本の日付）
 // 手でつける習慣は表 ht_habits / ht_checks（RLS有効・ポリシーなし＝この関数からだけ読み書き）
-// action: month（from〜to の記録）/ shortcut（ショートカット用のURL）/ toggle（手の習慣の1日をつける・外す）/ add / rename / remove（手の習慣）
+// 自動の習慣も、1日ずつ手で直せる（つける・外す）。表 ht_fixes（アプリの記録と違うときだけ残す）
+// action: month（from〜to の記録）/ shortcut（ショートカット用のURL）/ toggle（手の習慣の1日をつける・外す）/ fix（自動の習慣の1日を直す・戻す）/ add / rename / remove（手の習慣）
 // 使うシークレット: ALLOWED_EMAIL / NOTION_API_KEY / NOTION_DATABASE_ID（どれもほかのアプリと共通）
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -202,8 +203,19 @@ Deno.serve(async (req) => {
         safe(() => diary(b.from, b.to)), safe(() => wakeup(b.from, b.to)), safe(() => english(uid, b.from, b.to)), manual(uid, b.from, b.to),
       ]);
       const got: Record<string, Auto> = { workout: w, reading: r, study: s, diary: di, wakeup: wu, english: en };
+      // 手で直した日を重ねる。fix には「直した結果」と「アプリの記録ではどうだったか」を入れて返す
+      const { data: fx, error: fe } = await db.from("ht_fixes").select("habit,day,done").eq("user_id", uid).gte("day", b.from).lte("day", b.to);
+      if (fe) throw new HttpError(500, fe.message);
+      const auto = AUTO.map((a) => {
+        const g = got[a.id], days: Days = { ...g.days }, fix: Record<string, { done: boolean; raw: boolean }> = {};
+        for (const f of (fx ?? []).filter((x) => x.habit === a.id)) {
+          fix[f.day] = { done: f.done, raw: days[f.day] != null };
+          if (f.done) days[f.day] = days[f.day] ?? "手で"; else delete days[f.day];
+        }
+        return { ...a, auto: true, ...g, days, fix };
+      });
       return json({
-        auto: AUTO.map((a) => ({ ...a, auto: true, ...got[a.id] })),
+        auto,
         manual: man,
         wakeLimit: WAKE_LIMIT,
       });
@@ -217,6 +229,20 @@ Deno.serve(async (req) => {
         if (error) throw new HttpError(500, error.message);
       } else {
         const { error } = await db.from("ht_checks").delete().eq("habit_id", h.id).eq("day", b.day);
+        if (error) throw new HttpError(500, error.message);
+      }
+      return json({ ok: true });
+    }
+    if (b.action === "fix") {
+      // done: true（つける）/ false（外す）/ null（アプリの記録どおりに戻す）
+      if (!isDay(b.day)) throw new HttpError(400, "日付が正しくありません");
+      if (!AUTO.some((a) => a.id === b.habit)) throw new HttpError(404, "習慣が見つかりません");
+      if (b.day > jstDay(Date.now())) throw new HttpError(400, "先の日は直せません");
+      if (b.done === true || b.done === false) {
+        const { error } = await db.from("ht_fixes").upsert({ user_id: uid, habit: b.habit, day: b.day, done: b.done, updated_at: new Date().toISOString() }, { onConflict: "user_id,habit,day" });
+        if (error) throw new HttpError(500, error.message);
+      } else {
+        const { error } = await db.from("ht_fixes").delete().eq("user_id", uid).eq("habit", b.habit).eq("day", b.day);
         if (error) throw new HttpError(500, error.message);
       }
       return json({ ok: true });
