@@ -127,6 +127,12 @@
   .switch input:checked { background:var(--green); }
   .switch input:checked::after { left:21px; }
   details.monok > summary { cursor:pointer; color:var(--blue); font-size:13px; margin-top:10px; }
+  .tabs { display:flex; gap:4px; background:#f1f1ef; border-radius:8px; padding:3px; margin-top:4px; }
+  .tabs button { flex:1; border:none; border-radius:6px; padding:8px 0; font-size:14px; color:var(--sub); background:transparent; }
+  .tabs button[aria-selected="true"] { background:#fff; color:var(--fg); font-weight:600; box-shadow:0 1px 2px rgba(15,15,15,.08); }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  #tabApps > h2:first-child { margin-top:16px; }
+  #tabHabits > .card { margin-top:12px; }
   /* 習慣トラッカー */
   .hb-head { display:flex; align-items:center; gap:6px; padding-top:10px; }
   .hb-head .ttl { flex:1; font-weight:600; font-size:15px; }
@@ -185,7 +191,9 @@
 <!-- 設定 -->
 <main id="appView" class="hidden">
 
-  <h2 id="habits">習慣</h2>
+  <nav class="tabs" role="tablist"><button role="tab" data-tab="habits" id="tabBtnHabits">習慣</button><button role="tab" data-tab="apps" id="tabBtnApps">アプリ</button></nav>
+  <section id="tabHabits">
+  <h2 id="habits" class="sr">習慣</h2>
   <div class="card">
     <div class="hb-head"><button class="small" id="hbPrev" aria-label="前の月">‹</button><div class="ttl" id="hbTitle">習慣</div><button class="small" id="hbNext" aria-label="次の月">›</button></div>
     <div class="hb-sum" id="hbSum">読み込み中…</div>
@@ -203,6 +211,8 @@
     <div class="hint" style="margin-top:6px">運動・読書・勉強・日記・早起き・英会話は、各アプリの記録から自動でつきます（読書は Deepreader と、下の設定をすれば Kindle・Kobo も。早起きは Wakelap で6:00までに「起きた」を押せた日）。プロテインなど手でつける習慣は、日付を選んで丸をタップ。</div>
   </div>
 
+  </section>
+  <section id="tabApps" class="hidden">
   <h2>アプリ</h2>
   <div class="apps" id="apps"></div>
   <div class="hint" style="margin-top:8px">「開く」でアプリへ。名前をタップすると使うAIモデルを変えられます（各アプリには1分以内に反映）。名前の由来もそこにあります。Hubitは、hub（中心）＋habit（習慣）。全アプリの中心で、毎日の習慣も見る場所という意味です。</div>
@@ -273,6 +283,7 @@
     <div class="links" id="ghLinks"></div>
     </details>
   </div>
+  </section>
 </main>
 
 <script src="/motion/motion.js"></script>
@@ -674,6 +685,21 @@ document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
   const v = $(b.dataset.copy).value; if (!v) return;
   try { await navigator.clipboard.writeText(v); toast("コピーしました"); } catch { $(b.dataset.copy).select(); toast("選択しました。長押しでコピーしてください", 3500); }
 });
+// ── タブ（習慣／アプリ）。最後に開いたタブを覚える。#monitor などで開いたときはアプリのタブ ──
+function showTab(t) {
+  $("tabHabits").classList.toggle("hidden", t !== "habits");
+  $("tabApps").classList.toggle("hidden", t !== "apps");
+  $("tabBtnHabits").setAttribute("aria-selected", t === "habits");
+  $("tabBtnApps").setAttribute("aria-selected", t === "apps");
+  try { localStorage.setItem("hubit-tab", t); } catch {}
+}
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { showTab(b.dataset.tab); window.scrollTo(0, 0); });
+(() => {
+  let t = "habits";
+  try { t = localStorage.getItem("hubit-tab") || "habits"; } catch {}
+  if (location.hash && location.hash !== "#habits") t = "apps";
+  showTab(t);
+})();
 $("hbPrev").onclick = () => { HB.m--; if (HB.m < 0) { HB.m = 11; HB.y--; } HB.sel = ymd(new Date(HB.y, HB.m, 1)); loadHabits(); };
 $("hbNext").onclick = () => { HB.m++; if (HB.m > 11) { HB.m = 0; HB.y++; } const t = new Date(); HB.sel = (HB.y === t.getFullYear() && HB.m === t.getMonth()) ? todayStr() : ymd(new Date(HB.y, HB.m, 1)); loadHabits(); };
 async function load() {
