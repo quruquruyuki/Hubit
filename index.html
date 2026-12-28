@@ -148,10 +148,11 @@
   .hb-day.sel { background:#e7f3f8; border-color:var(--blue); }
   .hb-day .n { font-size:12px; line-height:1; }
   .hb-day .dots { display:flex; flex-wrap:wrap; justify-content:center; gap:1px 2px; max-width:100%; padding:0 2px; }
-  .hb-day .dots i { font-style:normal; font-size:12px; line-height:15px; }
-  .hb-day .dots img { width:14px; height:14px; border-radius:3px; display:block; }
-  .hb-row .ic img { width:24px; height:24px; border-radius:6px; display:block; margin:0 auto; }
-  @media (min-width:600px) { .hb-day { min-height:64px; } .hb-day .dots i { font-size:16px; line-height:19px; } .hb-day .dots img { width:19px; height:19px; border-radius:4px; } .hb-day .dots { gap:2px 3px; } }
+  .hb-day .dots i { font-style:normal; font-size:11px; line-height:16px; width:16px; height:16px; text-align:center; border-radius:4px; background:#f1f1ef; box-shadow:0 0 0 1px rgba(15,15,15,.12); display:block; }
+  .hb-day .dots img { width:16px; height:16px; border-radius:4px; display:block; object-fit:cover; box-shadow:0 0 0 1px rgba(15,15,15,.12); }
+  .hb-row .ic img { width:26px; height:26px; border-radius:6px; display:block; margin:0 auto; object-fit:cover; box-shadow:0 0 0 1px rgba(15,15,15,.12); }
+  .hb-row .ic i { font-style:normal; font-size:16px; line-height:26px; width:26px; height:26px; border-radius:6px; background:#f1f1ef; box-shadow:0 0 0 1px rgba(15,15,15,.12); display:block; text-align:center; margin:0 auto; }
+  @media (min-width:600px) { .hb-day { min-height:64px; } .hb-day .dots i { font-size:14px; line-height:20px; width:20px; height:20px; border-radius:5px; } .hb-day .dots img { width:20px; height:20px; border-radius:5px; } .hb-day .dots { gap:2px 3px; } }
   .hb-panel { margin-top:12px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:4px 10px; }
   .hb-panel .dt { font-size:13px; color:var(--sub); padding:8px 0 2px; }
   .hb-row { display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); }
@@ -616,7 +617,8 @@ async function loadHabits() {
 // 自動でつく習慣は、そのアプリのアイコンで出す（手でつける習慣は絵文字）
 const HB_ICON = { workout:"/Gritlog/icons/apple-touch-icon.png", reading:"/Deepreader/icons/icon-180.png", study:"/Lerno/icons/apple-touch-icon.png?v=5",
   diary:"/Pastalk/icon-180.png", wakeup:"/Wakelap/apple-touch-icon.png", english:"/Lingrow/apple-touch-icon.png?v=4" };
-const hbIc = h => h.auto && HB_ICON[h.id] ? `<img src="${HB_ICON[h.id]}" alt="${esc(h.name)}" title="${esc(h.name)}" loading="lazy">` : `<i title="${esc(h.name)}">${esc(h.icon)}</i>`;
+const HB_ICON_BG = { english:"#37352f" }; // 角が透明なアイコンは下に色を敷いて、ほかと同じ四角に見せる
+const hbIc = h => h.auto && HB_ICON[h.id] ? `<img src="${HB_ICON[h.id]}" alt="${esc(h.name)}" title="${esc(h.name)}" loading="lazy"${HB_ICON_BG[h.id] ? ` style="background:${HB_ICON_BG[h.id]}"` : ""}>` : `<i class="emo" title="${esc(h.name)}">${esc(h.icon)}</i>`;
 function renderHabits() {
   const all = hbAll(), today = todayStr();
   $("hbTitle").textContent = `${HB.y}年${HB.m+1}月`;
