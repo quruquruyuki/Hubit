@@ -147,8 +147,9 @@
   .hb-day.today { border-color:var(--fg); }
   .hb-day.sel { background:#e7f3f8; border-color:var(--blue); }
   .hb-day .n { font-size:12px; line-height:1; }
-  .hb-day .dots { display:flex; flex-wrap:wrap; justify-content:center; gap:2px; max-width:40px; }
-  .hb-day .dots i { width:7px; height:7px; border-radius:50%; display:block; }
+  .hb-day .dots { display:flex; flex-wrap:wrap; justify-content:center; gap:1px 2px; max-width:100%; padding:0 2px; }
+  .hb-day .dots i { font-style:normal; font-size:12px; line-height:15px; }
+  @media (min-width:600px) { .hb-day { min-height:64px; } .hb-day .dots i { font-size:16px; line-height:19px; } }
   .hb-panel { margin-top:12px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:4px 10px; }
   .hb-panel .dt { font-size:13px; color:var(--sub); padding:8px 0 2px; }
   .hb-row { display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); }
@@ -156,6 +157,8 @@
   .hb-row .ic { width:22px; text-align:center; }
   .hb-row .nm { flex:1; min-width:0; }
   .hb-row .nm small { display:block; color:var(--sub); font-size:12px; }
+  .hb-row .nm .cd { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:1px; }
+  .hb-row .ed { border:none; padding:2px 6px; color:var(--sub); margin-left:2px; }
   .hb-row .st { font-size:13px; color:var(--sub); white-space:nowrap; }
   .hb-row .st.ok { color:#0f7b6c; font-weight:600; }
   .hb-tg { width:34px; height:34px; border-radius:50%; padding:0; font-size:16px; display:flex; align-items:center; justify-content:center; }
@@ -199,7 +202,6 @@
     <div class="hb-sum" id="hbSum">読み込み中…</div>
     <div class="hb-cal" id="hbCal"></div>
     <div class="hb-panel" id="hbPanel"></div>
-    <div class="hb-legend" id="hbLegend"></div>
     <div class="row"><button class="small" id="hbAdd">＋ 習慣を足す</button></div>
     <details class="monok" id="hbEbook"><summary>Kindle・Kobo の読書も数える（ショートカット）</summary>
       <div class="hint" style="margin-top:8px;line-height:1.8">iPhone・iPad の「ショートカット」アプリ →「オートメーション」→「＋」→「App」で、Kindle と Kobo を選び、<b>「開いたとき」</b>で作ります。「すぐに実行」にして、アクションは「URLの内容を取得」に下の<b>開いたとき</b>のURLを入れます。同じように<b>「閉じたとき」</b>のオートメーションも作り、<b>閉じたとき</b>のURLを入れます。開いていた時間が合わせて5分以上の日は「読書」に付きます（3時間を超える分は数えません）。読む端末ごとに作ってください。</div>
@@ -622,7 +624,7 @@ function renderHabits() {
   for (let i = 0; i < first.getDay(); i++) html += `<div class="hb-day out"></div>`;
   for (let d = 1; d <= days; d++) {
     const ds = ymd(new Date(HB.y, HB.m, d));
-    const dots = all.filter(h => hbDone(h, ds)).map(h => `<i style="background:${esc(h.color)}"></i>`).join("");
+    const dots = all.filter(h => hbDone(h, ds)).map(h => `<i title="${esc(h.name)}">${esc(h.icon)}</i>`).join("");
     html += `<div class="hb-day${ds===today?" today":""}${ds===HB.sel?" sel":""}${ds>today?" future":""}" data-day="${ds}"><span class="n">${d}</span><span class="dots">${dots}</span></div>`;
   }
   $("hbCal").innerHTML = html;
@@ -630,23 +632,20 @@ function renderHabits() {
   // 選んだ日
   const sel = HB.sel, sd = new Date(sel + "T00:00:00");
   const label = sel === today ? "今日" : `${sd.getMonth()+1}月${sd.getDate()}日（${"日月火水木金土"[sd.getDay()]}）`;
+  // 選んだ日の一覧に、取り方・今月の日数・連続もまとめて出す
+  const pre = `${HB.y}-${String(HB.m+1).padStart(2,"0")}-`;
   $("hbPanel").innerHTML = `<div class="dt">${label}</div>` + all.map(h => {
     const v = h.days?.[sel], ok = v != null;
     const note = typeof v === "string" ? v : "";
+    const n = Object.keys(h.days || {}).filter(k => k.startsWith(pre)).length, st = hbStreak(h);
+    const sub = [h.auto ? esc(h.app) + "から自動" : "手でつける", `今月${n}日`, st ? `${st}日連続` : ""].filter(Boolean).join("・");
     const right = h.auto
       ? `<span class="st${ok?" ok":""}">${ok ? "✓ " + esc(note) : (h.error ? "読めません" : "—")}</span>`
-      : `<button class="hb-tg${ok?" on":""}" data-id="${h.id}" aria-label="${esc(h.name)}をつける" ${sel>today?"disabled":""}>${ok?"✓":""}</button>`;
-    return `<div class="hb-row"><span class="ic">${esc(h.icon)}</span><span class="nm">${esc(h.name)}<small>${h.auto ? esc(h.app) + "から自動" : "手でつける"}</small></span>${right}</div>`;
+      : `<button class="hb-tg${ok?" on":""}" data-id="${h.id}" aria-label="${esc(h.name)}をつける" ${sel>today?"disabled":""}>${ok?"✓":""}</button><button class="ed" data-id="${h.id}" aria-label="${esc(h.name)}を編集">…</button>`;
+    return `<div class="hb-row"><span class="ic">${esc(h.icon)}</span><span class="nm">${esc(h.name)}<small>${sub}</small></span>${right}</div>`;
   }).join("");
   $("hbPanel").querySelectorAll(".hb-tg").forEach(b => b.onclick = () => hbToggle(b.dataset.id, b));
-  // 一覧（今月の日数・連続）
-  const pre = `${HB.y}-${String(HB.m+1).padStart(2,"0")}-`;
-  $("hbLegend").innerHTML = all.map(h => {
-    const n = Object.keys(h.days || {}).filter(k => k.startsWith(pre)).length, st = hbStreak(h);
-    const ed = h.auto ? "" : `<button class="ed" data-id="${h.id}" aria-label="${esc(h.name)}を編集">…</button>`;
-    return `<div class="lg"><i style="background:${esc(h.color)}"></i><span class="nm">${esc(h.icon)} ${esc(h.name)}</span><span class="ct">今月${n}日${st ? `・${st}日連続` : ""}</span>${ed}</div>`;
-  }).join("");
-  $("hbLegend").querySelectorAll(".ed").forEach(b => b.onclick = () => hbEdit(b.dataset.id));
+  $("hbPanel").querySelectorAll(".ed").forEach(b => b.onclick = () => hbEdit(b.dataset.id));
 }
 async function hbToggle(id, btn) {
   const h = HB.data.manual.find(x => x.id === id); if (!h) return;
