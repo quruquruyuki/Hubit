@@ -10,7 +10,7 @@
 //   英会話 … Lingrow（ek_sessions.created_at の日本の日付）
 // 手でつける習慣は表 ht_habits / ht_checks（RLS有効・ポリシーなし＝この関数からだけ読み書き）
 // 自動の習慣も、1日ずつ手で直せる（つける・外す）。表 ht_fixes（アプリの記録と違うときだけ残す）
-// action: month（from〜to の記録）/ shortcut（ショートカット用のURL）/ toggle（手の習慣の1日をつける・外す）/ fix（自動の習慣の1日を直す・戻す）/ add / rename / remove（手の習慣）
+// action: month（from〜to の記録）/ shortcut（ショートカット用のURL）/ toggle（手の習慣の1日をつける・外す）/ fix（自動の習慣の1日を直す・戻す）/ stats（1つの習慣の直近1年の分析用データ）/ add / rename / remove（手の習慣）
 // 使うシークレット: ALLOWED_EMAIL / NOTION_API_KEY / NOTION_DATABASE_ID（どれもほかのアプリと共通）
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -174,6 +174,92 @@ async function manual(uid: string, from: string, to: string) {
   return habits.map((h) => ({ ...h, days: Object.fromEntries((checks ?? []).filter((c) => c.habit_id === h.id).map((c) => [c.day, true])) }));
 }
 
+// ── 分析（stats）：1つの習慣の直近1年。val は日ごとの量（分・セット数など）、extra は習慣ごとの内訳 ──
+type Stat = { days: Days; val: Record<string, number>; unit?: string; extra?: Record<string, unknown> };
+const add = (o: Record<string, number>, k: string, n: number) => { o[k] = (o[k] ?? 0) + n; };
+async function statWorkout(uid: string, from: string, to: string): Promise<Stat> {
+  const { data, error } = await db.from("wl_workouts").select("date,type,part,exercise,sets,km,minutes,set_list").eq("user_id", uid).gte("date", from).lte("date", to).limit(10000);
+  if (error) throw error;
+  const days: Days = {}, val: Record<string, number> = {}, parts: Record<string, number> = {}, ex: Record<string, number> = {}, vol: Record<string, number> = {};
+  let km = 0, runMin = 0;
+  for (const r of data ?? []) {
+    days[r.date] = true;
+    const sl = Array.isArray(r.set_list) ? r.set_list : [];
+    const sets = sl.length || Number(r.sets) || 0;
+    add(val, r.date, sets);
+    if (r.part) add(parts, r.part, sets);
+    if (r.exercise) add(ex, r.exercise, sets);
+    for (const x of sl) add(vol, r.date, (Number(x?.w) || 0) * (Number(x?.r) || 0));
+    km += Number(r.km) || 0; runMin += Number(r.minutes) || 0;
+  }
+  const top = Object.entries(ex).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  return { days, val, unit: "セット", extra: { parts, top, volume: vol, km: Math.round(km * 10) / 10, runMin } };
+}
+async function statReading(uid: string, from: string, to: string): Promise<Stat> {
+  const lo = Date.parse(startUtc(from)), hi = Date.parse(endUtc(to));
+  const { data, error } = await db.from("dp_items").select("data").eq("user_id", uid).eq("kind", "session").gte("updated", lo - 86400e3).limit(20000);
+  if (error) throw error;
+  const sec: Record<string, number> = {};
+  for (const r of data ?? []) {
+    const x = r.data ?? {};
+    if (x.deleted || typeof x.start !== "number" || x.start < lo || x.start >= hi) continue;
+    add(sec, jstDay(x.start), Number(x.sec) || 0);
+  }
+  let eb: Record<string, number> = {};
+  try { eb = await ebookMinutes(from, to); } catch (e) { console.error(e); }
+  const days: Days = {}, val: Record<string, number> = {}, deep: Record<string, number> = {}, ebook: Record<string, number> = {};
+  for (const day of new Set([...Object.keys(sec), ...Object.keys(eb)])) {
+    const dr = (sec[day] ?? 0) >= 60 ? Math.round(sec[day] / 60) : 0, ek = (eb[day] ?? 0) >= 5 ? Math.round(eb[day]) : 0;
+    if (!dr && !ek) continue;
+    days[day] = true; val[day] = dr + ek; if (dr) deep[day] = dr; if (ek) ebook[day] = ek;
+  }
+  return { days, val, unit: "分", extra: { deep, ebook } };
+}
+async function statStudy(uid: string, from: string, to: string): Promise<Stat> {
+  const { data, error } = await db.from("sd_sessions").select("day,minutes,book_id").eq("user_id", uid).gte("day", from).lte("day", to).limit(10000);
+  if (error) throw error;
+  const days: Days = {}, val: Record<string, number> = {}, byBook: Record<string, number> = {};
+  for (const r of data ?? []) { days[r.day] = true; add(val, r.day, Number(r.minutes) || 0); if (r.book_id) add(byBook, r.book_id, Number(r.minutes) || 0); }
+  const ids = Object.keys(byBook);
+  let books: [string, number][] = [];
+  if (ids.length) {
+    const { data: bk } = await db.from("sd_books").select("id,title").in("id", ids);
+    const name = new Map((bk ?? []).map((b: any) => [b.id, b.title]));
+    books = Object.entries(byBook).map(([k, v]) => [String(name.get(k) ?? "（名前なし）"), v] as [string, number]).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  }
+  return { days, val, unit: "分", extra: { books } };
+}
+async function statEnglish(uid: string, from: string, to: string): Promise<Stat> {
+  const { data, error } = await db.from("ek_sessions").select("created_at,minutes,mode").eq("user_id", uid).gte("created_at", startUtc(from)).lt("created_at", endUtc(to)).limit(10000);
+  if (error) throw error;
+  const days: Days = {}, val: Record<string, number> = {}, modes: Record<string, number> = {};
+  for (const r of data ?? []) { const d = jstDay(r.created_at); days[d] = true; add(val, d, Math.round(Number(r.minutes) || 0)); add(modes, String(r.mode || "その他"), 1); }
+  return { days, val, unit: "分", extra: { modes } };
+}
+async function statWakeup(from: string, to: string): Promise<Stat> {
+  const { data, error } = await db.from("wu_wakeups").select("woke_at").gte("woke_at", startUtc(from)).lt("woke_at", endUtc(to)).order("woke_at").limit(10000);
+  if (error) throw error;
+  const first: Record<string, string> = {};
+  for (const r of data ?? []) { const d = jstDay(r.woke_at); if (!first[d]) first[d] = jstTime(r.woke_at); }
+  const days: Days = {}, val: Record<string, number> = {};
+  for (const [d, t] of Object.entries(first)) { const [h, m] = t.split(":").map(Number); val[d] = h * 60 + m; if (t <= WAKE_LIMIT) days[d] = t; }
+  return { days, val, unit: "時刻", extra: { limit: WAKE_LIMIT } };
+}
+async function statOf(id: string, uid: string, from: string, to: string): Promise<Stat> {
+  if (id === "workout") return statWorkout(uid, from, to);
+  if (id === "reading") return statReading(uid, from, to);
+  if (id === "study") return statStudy(uid, from, to);
+  if (id === "english") return statEnglish(uid, from, to);
+  if (id === "wakeup") return statWakeup(from, to);
+  if (id === "diary") return { days: await diary(from, to), val: {} };
+  // 手でつける習慣
+  const { data: h } = await db.from("ht_habits").select("id").eq("id", id).eq("user_id", uid).maybeSingle();
+  if (!h) throw new HttpError(404, "習慣が見つかりません");
+  const { data, error } = await db.from("ht_checks").select("day").eq("habit_id", id).gte("day", from).lte("day", to);
+  if (error) throw new HttpError(500, error.message);
+  return { days: Object.fromEntries((data ?? []).map((c) => [c.day, true])), val: {} };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   // ショートカットから（電子書籍アプリを開いた・閉じた）。ログインの代わりに合言葉で確かめる
@@ -246,6 +332,15 @@ Deno.serve(async (req) => {
         if (error) throw new HttpError(500, error.message);
       }
       return json({ ok: true });
+    }
+    if (b.action === "stats") {
+      const id = String(b.habit ?? ""), to = jstDay(Date.now()), from = jstDay(Date.now() - 364 * 86400e3);
+      const st = await statOf(id, uid, from, to);
+      if (AUTO.some((a) => a.id === id)) {
+        const { data: fx } = await db.from("ht_fixes").select("day,done").eq("user_id", uid).eq("habit", id).gte("day", from).lte("day", to);
+        for (const f of fx ?? []) { if (f.done) st.days[f.day] = st.days[f.day] ?? "手で"; else delete st.days[f.day]; }
+      }
+      return json({ from, to, ...st });
     }
     if (b.action === "add") {
       const name = String(b.name ?? "").trim().slice(0, 20);

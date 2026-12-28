@@ -168,6 +168,38 @@
   .hb-tg.on { background:#0f7b6c; border-color:#0f7b6c; color:#fff; }
   .hb-tg.fx { box-shadow:0 0 0 2px #fff, 0 0 0 3px #d9730d; }
   .hb-row .ed-sp { width:31px; flex:none; }
+
+  /* 習慣の分析（行をタップで開く） */
+  .hb-row .nm.tap { cursor:pointer; }
+  .hb-row .nm .chev { color:var(--sub); font-size:13px; margin-left:4px; }
+  .hs-wrap { position:fixed; inset:0; background:rgba(15,15,15,.35); z-index:60; display:flex; justify-content:center; align-items:flex-end; }
+  .hs-wrap.hidden { display:none; }
+  .hs { background:#fff; width:100%; max-width:640px; max-height:92vh; overflow:auto; border-radius:12px 12px 0 0; padding:14px 16px calc(24px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling:touch; }
+  @media (min-width:700px) { .hs-wrap { align-items:center; } .hs { border-radius:12px; } }
+  .hs-top { display:flex; align-items:center; gap:10px; position:sticky; top:-14px; background:#fff; padding:4px 0 8px; z-index:1; }
+  .hs-top .ic img, .hs-top .ic i { width:32px; height:32px; border-radius:7px; display:block; object-fit:cover; box-shadow:0 0 0 1px rgba(15,15,15,.12); font-style:normal; font-size:20px; line-height:32px; text-align:center; background:#f1f1ef; }
+  .hs-top .t { flex:1; font-weight:600; font-size:17px; }
+  .hs-top .t small { display:block; font-weight:400; font-size:12px; color:var(--sub); }
+  .hs h4 { font-size:13px; color:var(--sub); font-weight:600; margin:18px 0 8px; }
+  .hs-tiles { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+  @media (min-width:520px) { .hs-tiles { grid-template-columns:repeat(4,1fr); } }
+  .hs-tile { background:var(--soft); border-radius:8px; padding:10px; }
+  .hs-tile b { display:block; font-size:20px; font-weight:600; }
+  .hs-tile span { font-size:12px; color:var(--sub); }
+  .hs-heat { display:grid; grid-auto-flow:column; grid-template-rows:repeat(7,1fr); gap:3px; overflow-x:auto; padding-bottom:4px; }
+  .hs-heat i { width:12px; height:12px; border-radius:3px; background:#efefed; display:block; }
+  .hs-heat i.fut { background:transparent; }
+  .hs-bars { display:flex; align-items:flex-end; gap:4px; height:120px; }
+  .hs-bars .b { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; min-width:0; }
+  .hs-bars .b em { font-style:normal; font-size:10px; color:var(--sub); white-space:nowrap; }
+  .hs-bars .b div { width:100%; max-width:28px; border-radius:3px 3px 0 0; min-height:2px; }
+  .hs-bars .b span { font-size:10px; color:var(--sub); margin-top:3px; white-space:nowrap; }
+  .hs-list .r { display:flex; align-items:center; gap:8px; font-size:13px; padding:4px 0; }
+  .hs-list .r .l { width:38%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hs-list .r .bar { flex:1; height:10px; background:#efefed; border-radius:5px; overflow:hidden; }
+  .hs-list .r .bar div { height:100%; border-radius:5px; }
+  .hs-list .r .v { width:64px; text-align:right; color:var(--sub); white-space:nowrap; }
+  .hs-note { font-size:12px; color:var(--sub); margin-top:6px; }
   .hb-legend { margin-top:12px; display:flex; flex-direction:column; gap:2px; }
   .hb-legend .lg { display:flex; align-items:center; gap:8px; font-size:13px; padding:5px 0; }
   .hb-legend .lg i { width:9px; height:9px; border-radius:50%; flex:none; }
@@ -296,6 +328,7 @@
 <script src="/motion/motion.js"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<div class="hs-wrap hidden" id="hsWrap"><div class="hs" id="hsBody" role="dialog" aria-label="習慣の分析"></div></div>
 <script>
 const SB_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const FN = SB_URL + "/functions/v1/app-settings";
@@ -653,10 +686,11 @@ function renderHabits() {
     const right = h.auto
       ? `<span class="st${ok?" ok":""}">${fx ? (ok ? "手でつけた" : "手で外した") : ok ? esc(note) : (h.error ? "読めません" : "")}</span><button class="hb-tg${ok?" on":""}${fx?" fx":""}" data-fix="${h.id}" aria-label="${esc(h.name)}を直す" ${sel>today?"disabled":""}>${ok?"✓":""}</button><span class="ed-sp"></span>`
       : `<button class="hb-tg${ok?" on":""}" data-id="${h.id}" aria-label="${esc(h.name)}をつける" ${sel>today?"disabled":""}>${ok?"✓":""}</button><button class="ed" data-id="${h.id}" aria-label="${esc(h.name)}を編集">…</button>`;
-    return `<div class="hb-row"><span class="ic">${hbIc(h)}</span><span class="nm">${esc(h.name)}<small>${sub}</small></span>${right}</div>`;
+    return `<div class="hb-row"><span class="ic">${hbIc(h)}</span><span class="nm tap" data-stat="${h.id}">${esc(h.name)}<span class="chev">分析 ›</span><small>${sub}</small></span>${right}</div>`;
   }).join("");
   $("hbPanel").querySelectorAll(".hb-tg[data-id]").forEach(b => b.onclick = () => hbToggle(b.dataset.id, b));
   $("hbPanel").querySelectorAll(".hb-tg[data-fix]").forEach(b => b.onclick = () => hbFix(b.dataset.fix));
+  $("hbPanel").querySelectorAll("[data-stat]").forEach(el => el.onclick = () => hbStats(el.dataset.stat));
   $("hbPanel").querySelectorAll(".ed").forEach(b => b.onclick = () => hbEdit(b.dataset.id));
 }
 async function hbToggle(id, btn) {
@@ -678,6 +712,110 @@ async function hbFix(id) {
   renderHabits();
   try { await hapi({ action:"fix", habit:id, day, done: done === raw ? null : done }); if (done === raw) loadHabits(); }
   catch (e) { h.days = before.days; h.fix = before.fix; renderHabits(); toast(e.message, 4000); }
+}
+
+// ── 習慣の分析：直近1年の記録から、続き具合・月ごと・曜日ごと・習慣ごとの内訳を出す ──
+const hsClose = () => { $("hsWrap").classList.add("hidden"); document.body.style.overflow = ""; };
+$("hsWrap").onclick = e => { if (e.target.id === "hsWrap") hsClose(); };
+const hsDays = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 864e5);
+const hsAdd = (ds, n) => { const d = new Date(ds + "T00:00:00"); d.setDate(d.getDate() + n); return ymd(d); };
+const hsMin = n => n >= 60 ? `${Math.floor(n/60)}時間${n%60 ? n%60 + "分" : ""}` : `${Math.round(n)}分`;
+const hsClock = m => `${Math.floor(m/60)}:${String(Math.round(m%60)).padStart(2,"0")}`;
+function hsBars(items, color, fmt) {
+  const max = Math.max(1, ...items.map(x => x.v));
+  return `<div class="hs-bars">${items.map(x => `<div class="b"><em>${x.v ? fmt(x.v) : ""}</em><div style="height:${x.v ? Math.max(3, x.v / max * 86) : 2}%;background:${x.v ? color : "#efefed"}"></div><span>${esc(x.k)}</span></div>`).join("")}</div>`;
+}
+function hsList(entries, color, fmt) {
+  if (!entries.length) return `<div class="hs-note">まだ記録がありません</div>`;
+  const max = Math.max(1, ...entries.map(e => e[1]));
+  return `<div class="hs-list">${entries.map(([k, v]) => `<div class="r"><span class="l">${esc(k)}</span><span class="bar"><div style="width:${v / max * 100}%;background:${color}"></div></span><span class="v">${fmt(v)}</span></div>`).join("")}</div>`;
+}
+async function hbStats(id) {
+  const h = hbAll().find(x => x.id === id); if (!h) return;
+  const color = h.color || "#2383e2";
+  $("hsBody").innerHTML = `<div class="hs-top"><span class="ic">${hbIc(h)}</span><div class="t">${esc(h.name)}<small>読み込み中…</small></div><button class="small" id="hsX">閉じる</button></div>`;
+  $("hsX").onclick = hsClose;
+  $("hsWrap").classList.remove("hidden"); document.body.style.overflow = "hidden";
+  let d;
+  try { d = await hapi({ action:"stats", habit:id }); }
+  catch (e) { $("hsBody").querySelector("small").textContent = "読み込めませんでした：" + e.message; return; }
+  const today = d.to, done = ds => d.days[ds] != null, val = d.val || {}, ex = d.extra || {};
+  const doneDays = Object.keys(d.days).sort();
+  const first = doneDays[0] || today;
+  const span = hsDays(first, today) + 1;
+  // 連続
+  let cur = 0, k = done(today) ? today : hsAdd(today, -1);
+  while (done(k)) { cur++; k = hsAdd(k, -1); }
+  let best = 0, run = 0, prev = null;
+  for (const ds of doneDays) { run = prev && hsDays(prev, ds) === 1 ? run + 1 : 1; best = Math.max(best, run); prev = ds; }
+  const last30 = Array.from({ length:30 }, (_, i) => hsAdd(today, -i)).filter(done).length;
+  const qty = d.unit && d.unit !== "時刻";
+  const total = qty ? Object.values(val).reduce((a, b) => a + b, 0) : 0;
+  const fmtQ = n => d.unit === "分" ? hsMin(n) : `${Math.round(n)}${d.unit}`;
+  let tiles = [
+    [`${last30}日`, `直近30日（${Math.round(last30/30*100)}%）`],
+    [`${cur}日`, "今の連続"],
+    [`${best}日`, "いちばん長い連続"],
+    [`${doneDays.length}日`, `この1年（${first.slice(5).replace("-", "/")}〜）`],
+  ];
+  if (qty && total) tiles.push([fmtQ(total), "この1年の合計"], [fmtQ(total / Math.max(1, Object.keys(val).filter(x => val[x] > 0).length)), "1日あたり（やった日）"]);
+  if (d.unit === "時刻") {
+    const ts = Object.keys(val).sort().slice(-30).map(x => val[x]);
+    if (ts.length) tiles.push([hsClock(ts.reduce((a, b) => a + b, 0) / ts.length), "起きた時刻の平均（最近30回）"], [`${ex.limit}まで`, "早起きの目標"]);
+  }
+  // 直近26週のマス（色の濃さは量）
+  const start = hsAdd(today, -(7 * 25 + new Date(today + "T00:00:00").getDay()));
+  const qmax = Math.max(1, ...Object.values(val));
+  let heat = "";
+  for (let i = 0; i < 26 * 7; i++) {
+    const ds = hsAdd(start, i);
+    if (ds > today) { heat += `<i class="fut"></i>`; continue; }
+    const a = done(ds) ? (qty && val[ds] ? 0.35 + 0.65 * Math.min(1, val[ds] / qmax) : 1) : 0;
+    heat += `<i title="${ds}${val[ds] != null ? " " + (d.unit === "時刻" ? hsClock(val[ds]) : fmtQ(val[ds])) : ""}"${a ? ` style="background:${color};opacity:${a.toFixed(2)}"` : ""}></i>`;
+  }
+  // 月ごと（12か月）
+  const t = new Date(today + "T00:00:00"), months = [];
+  for (let i = 11; i >= 0; i--) {
+    const m = new Date(t.getFullYear(), t.getMonth() - i, 1), pre = ymd(m).slice(0, 7);
+    months.push({ k: `${m.getMonth()+1}月`, v: doneDays.filter(x => x.startsWith(pre)).length, q: Object.entries(val).filter(([x]) => x.startsWith(pre)).reduce((a, [, n]) => a + n, 0) });
+  }
+  // 曜日ごと（記録を始めた日から。やった割合）
+  const wd = [0,0,0,0,0,0,0], wn = [0,0,0,0,0,0,0];
+  for (let i = 0; i < span; i++) { const ds = hsAdd(first, i), w = new Date(ds + "T00:00:00").getDay(); wn[w]++; if (done(ds)) wd[w]++; }
+  const wItems = "日月火水木金土".split("").map((k, i) => ({ k, v: wn[i] ? Math.round(wd[i] / wn[i] * 100) : 0 }));
+  // 習慣ごとの内訳
+  let more = "";
+  if (id === "workout") {
+    more += `<h4>部位ごとのセット数（1年）</h4>` + hsList(Object.entries(ex.parts || {}).sort((a, b) => b[1] - a[1]), color, v => `${v}セット`);
+    more += `<h4>よくやる種目</h4>` + hsList(ex.top || [], color, v => `${v}セット`);
+    const vw = []; for (let i = 7; i >= 0; i--) { const a = hsAdd(today, -7 * i - 6), b = hsAdd(today, -7 * i); vw.push({ k: a.slice(5).replace("-", "/"), v: Object.entries(ex.volume || {}).filter(([x]) => x >= a && x <= b).reduce((s, [, n]) => s + n, 0) }); }
+    more += `<h4>週ごとの挙げた重さの合計（重さ×回数）</h4>` + hsBars(vw, color, v => v >= 1000 ? (v/1000).toFixed(1) + "t" : Math.round(v) + "kg");
+    if (ex.km) more += `<div class="hs-note">ラン：合計 ${ex.km}km・${hsMin(ex.runMin || 0)}</div>`;
+  }
+  if (id === "reading") {
+    const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
+    more += `<h4>どこで読んだか（1年）</h4>` + hsList([["Deepreader", sum(ex.deep)], ["Kindle・Kobo", sum(ex.ebook)]].filter(e => e[1]), color, hsMin);
+  }
+  if (id === "study") more += `<h4>ブックごとの時間（1年）</h4>` + hsList(ex.books || [], color, hsMin);
+  if (id === "english") more += `<h4>練習のしかた（回数）</h4>` + hsList(Object.entries(ex.modes || {}).sort((a, b) => b[1] - a[1]), color, v => `${v}回`);
+  if (id === "wakeup") {
+    const ks = Object.keys(val).sort().slice(-30);
+    if (ks.length) {
+      const lo = Math.min(...ks.map(x => val[x]), 300), hi = Math.max(...ks.map(x => val[x]), 420), W = 600, H = 150, lim = 360;
+      const X = i => 20 + i * (W - 40) / Math.max(1, ks.length - 1), Y = m => 10 + (m - lo) / (hi - lo) * (H - 30);
+      const pts = ks.map((x, i) => `${X(i).toFixed(1)},${Y(val[x]).toFixed(1)}`).join(" ");
+      more += `<h4>起きた時刻（最近30回。上ほど早い・塗った点は6:00まで）</h4><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto"><line x1="20" x2="${W-20}" y1="${Y(lim)}" y2="${Y(lim)}" stroke="#d9730d" stroke-dasharray="4 4"/><text x="${W-20}" y="${Y(lim)-4}" font-size="12" fill="#d9730d" text-anchor="end">6:00</text><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2"/>${ks.map((x, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(val[x]).toFixed(1)}" r="3.5" fill="${val[x] <= lim ? color : "#fff"}" stroke="${color}"/>`).join("")}<text x="20" y="${H-4}" font-size="11" fill="#787774">${ks[0].slice(5).replace("-", "/")}</text><text x="${W-20}" y="${H-4}" font-size="11" fill="#787774" text-anchor="end">${ks.at(-1).slice(5).replace("-", "/")}</text></svg>`;
+    }
+  }
+  const src = h.auto ? `${esc(h.app)}の記録から（手で直した日も入れて）` : "手でつけた記録から";
+  $("hsBody").innerHTML = `<div class="hs-top"><span class="ic">${hbIc(h)}</span><div class="t">${esc(h.name)}<small>${src}</small></div><button class="small" id="hsX">閉じる</button></div>`
+    + `<div class="hs-tiles">${tiles.map(([b, s]) => `<div class="hs-tile"><b>${b}</b><span>${s}</span></div>`).join("")}</div>`
+    + `<h4>直近26週${qty ? "（色が濃いほど" + (d.unit === "分" ? "長い" : "多い") + "）" : ""}</h4><div class="hs-heat">${heat}</div>`
+    + `<h4>月ごとのやった日数</h4>` + hsBars(months, color, v => `${v}日`)
+    + (qty && total ? `<h4>月ごとの${d.unit === "分" ? "時間" : d.unit + "数"}</h4>` + hsBars(months.map(m => ({ k:m.k, v:m.q })), color, v => d.unit === "分" ? (v >= 60 ? Math.round(v/60) + "h" : v + "分") : String(v)) : "")
+    + `<h4>曜日ごとのやった割合</h4>` + hsBars(wItems, color, v => `${v}%`)
+    + more;
+  $("hsX").onclick = hsClose;
 }
 const HB_COLORS = ["#64473a","#2383e2","#0f7b6c","#d9730d","#9065b0","#e03e3e","#cb912f","#c14c8a"];
 $("hbAdd").onclick = async () => {
