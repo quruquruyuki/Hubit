@@ -149,7 +149,9 @@
   .hb-day .n { font-size:12px; line-height:1; }
   .hb-day .dots { display:flex; flex-wrap:wrap; justify-content:center; gap:1px 2px; max-width:100%; padding:0 2px; }
   .hb-day .dots i { font-style:normal; font-size:12px; line-height:15px; }
-  @media (min-width:600px) { .hb-day { min-height:64px; } .hb-day .dots i { font-size:16px; line-height:19px; } }
+  .hb-day .dots img { width:14px; height:14px; border-radius:3px; display:block; }
+  .hb-row .ic img { width:24px; height:24px; border-radius:6px; display:block; margin:0 auto; }
+  @media (min-width:600px) { .hb-day { min-height:64px; } .hb-day .dots i { font-size:16px; line-height:19px; } .hb-day .dots img { width:19px; height:19px; border-radius:4px; } .hb-day .dots { gap:2px 3px; } }
   .hb-panel { margin-top:12px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:4px 10px; }
   .hb-panel .dt { font-size:13px; color:var(--sub); padding:8px 0 2px; }
   .hb-row { display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); }
@@ -611,6 +613,10 @@ async function loadHabits() {
   catch (e) { $("hbSum").textContent = "読み込めませんでした：" + e.message; }
   finally { HB.loading = false; }
 }
+// 自動でつく習慣は、そのアプリのアイコンで出す（手でつける習慣は絵文字）
+const HB_ICON = { workout:"/Gritlog/icons/apple-touch-icon.png", reading:"/Deepreader/icons/icon-180.png", study:"/Lerno/icons/apple-touch-icon.png?v=5",
+  diary:"/Pastalk/icon-180.png", wakeup:"/Wakelap/apple-touch-icon.png", english:"/Lingrow/apple-touch-icon.png?v=4" };
+const hbIc = h => h.auto && HB_ICON[h.id] ? `<img src="${HB_ICON[h.id]}" alt="${esc(h.name)}" title="${esc(h.name)}" loading="lazy">` : `<i title="${esc(h.name)}">${esc(h.icon)}</i>`;
 function renderHabits() {
   const all = hbAll(), today = todayStr();
   $("hbTitle").textContent = `${HB.y}年${HB.m+1}月`;
@@ -624,7 +630,7 @@ function renderHabits() {
   for (let i = 0; i < first.getDay(); i++) html += `<div class="hb-day out"></div>`;
   for (let d = 1; d <= days; d++) {
     const ds = ymd(new Date(HB.y, HB.m, d));
-    const dots = all.filter(h => hbDone(h, ds)).map(h => `<i title="${esc(h.name)}">${esc(h.icon)}</i>`).join("");
+    const dots = all.filter(h => hbDone(h, ds)).map(hbIc).join("");
     html += `<div class="hb-day${ds===today?" today":""}${ds===HB.sel?" sel":""}${ds>today?" future":""}" data-day="${ds}"><span class="n">${d}</span><span class="dots">${dots}</span></div>`;
   }
   $("hbCal").innerHTML = html;
@@ -642,7 +648,7 @@ function renderHabits() {
     const right = h.auto
       ? `<span class="st${ok?" ok":""}">${ok ? "✓ " + esc(note) : (h.error ? "読めません" : "—")}</span>`
       : `<button class="hb-tg${ok?" on":""}" data-id="${h.id}" aria-label="${esc(h.name)}をつける" ${sel>today?"disabled":""}>${ok?"✓":""}</button><button class="ed" data-id="${h.id}" aria-label="${esc(h.name)}を編集">…</button>`;
-    return `<div class="hb-row"><span class="ic">${esc(h.icon)}</span><span class="nm">${esc(h.name)}<small>${sub}</small></span>${right}</div>`;
+    return `<div class="hb-row"><span class="ic">${hbIc(h)}</span><span class="nm">${esc(h.name)}<small>${sub}</small></span>${right}</div>`;
   }).join("");
   $("hbPanel").querySelectorAll(".hb-tg").forEach(b => b.onclick = () => hbToggle(b.dataset.id, b));
   $("hbPanel").querySelectorAll(".ed").forEach(b => b.onclick = () => hbEdit(b.dataset.id));
