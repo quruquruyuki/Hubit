@@ -127,6 +127,39 @@
   .switch input:checked { background:var(--green); }
   .switch input:checked::after { left:21px; }
   details.monok > summary { cursor:pointer; color:var(--blue); font-size:13px; margin-top:10px; }
+  /* 習慣トラッカー */
+  .hb-head { display:flex; align-items:center; gap:6px; padding-top:10px; }
+  .hb-head .ttl { flex:1; font-weight:600; font-size:15px; }
+  .hb-head button { padding:4px 10px; }
+  .hb-sum { color:var(--sub); font-size:13px; margin-top:4px; }
+  .hb-cal { display:grid; grid-template-columns:repeat(7,1fr); gap:3px; margin-top:10px; }
+  .hb-cal .wd { text-align:center; font-size:11px; color:var(--sub); padding:2px 0; }
+  .hb-cal .wd.sun { color:var(--red); } .hb-cal .wd.sat { color:var(--blue); }
+  .hb-day { background:#fff; border:1px solid var(--line); border-radius:6px; min-height:52px; padding:3px 2px 4px; display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer; }
+  .hb-day.out { visibility:hidden; }
+  .hb-day.future { opacity:.45; }
+  .hb-day.today { border-color:var(--fg); }
+  .hb-day.sel { background:#e7f3f8; border-color:var(--blue); }
+  .hb-day .n { font-size:12px; line-height:1; }
+  .hb-day .dots { display:flex; flex-wrap:wrap; justify-content:center; gap:2px; max-width:40px; }
+  .hb-day .dots i { width:7px; height:7px; border-radius:50%; display:block; }
+  .hb-panel { margin-top:12px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:4px 10px; }
+  .hb-panel .dt { font-size:13px; color:var(--sub); padding:8px 0 2px; }
+  .hb-row { display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); }
+  .hb-row:first-of-type { border-top:none; }
+  .hb-row .ic { width:22px; text-align:center; }
+  .hb-row .nm { flex:1; min-width:0; }
+  .hb-row .nm small { display:block; color:var(--sub); font-size:12px; }
+  .hb-row .st { font-size:13px; color:var(--sub); white-space:nowrap; }
+  .hb-row .st.ok { color:#0f7b6c; font-weight:600; }
+  .hb-tg { width:34px; height:34px; border-radius:50%; padding:0; font-size:16px; display:flex; align-items:center; justify-content:center; }
+  .hb-tg.on { background:#0f7b6c; border-color:#0f7b6c; color:#fff; }
+  .hb-legend { margin-top:12px; display:flex; flex-direction:column; gap:2px; }
+  .hb-legend .lg { display:flex; align-items:center; gap:8px; font-size:13px; padding:5px 0; }
+  .hb-legend .lg i { width:9px; height:9px; border-radius:50%; flex:none; }
+  .hb-legend .lg .nm { flex:1; min-width:0; }
+  .hb-legend .lg .ct { color:var(--sub); white-space:nowrap; }
+  .hb-legend .lg .ed { border:none; padding:2px 6px; color:var(--sub); }
 </style>
 <link rel="stylesheet" href="/motion/motion.css"><!-- 全アプリ共通の動き（quruquruyuki.github.io の motion/） -->
 <!-- 画面の拡大を止める（2本指・ダブルタップ・入力時の自動拡大） -->
@@ -151,6 +184,17 @@
 
 <!-- 設定 -->
 <main id="appView" class="hidden">
+
+  <h2 id="habits">習慣</h2>
+  <div class="card">
+    <div class="hb-head"><button class="small" id="hbPrev" aria-label="前の月">‹</button><div class="ttl" id="hbTitle">習慣</div><button class="small" id="hbNext" aria-label="次の月">›</button></div>
+    <div class="hb-sum" id="hbSum">読み込み中…</div>
+    <div class="hb-cal" id="hbCal"></div>
+    <div class="hb-panel" id="hbPanel"></div>
+    <div class="hb-legend" id="hbLegend"></div>
+    <div class="row"><button class="small" id="hbAdd">＋ 習慣を足す</button></div>
+    <div class="hint" style="margin-top:6px">運動・読書・勉強・日記・早起き・英会話は、各アプリの記録から自動でつきます（早起きは Wakelap で6:00までに「起きた」を押せた日）。プロテインなど手でつける習慣は、日付を選んで丸をタップ。</div>
+  </div>
 
   <h2>アプリ</h2>
   <div class="apps" id="apps"></div>
@@ -515,8 +559,107 @@ function bindItem(el) {
 }
 
 let firstRender = true;
+
+// ── 習慣トラッカー（関数 habits）──
+const HFN = SB_URL + "/functions/v1/habits";
+async function hapi(body) {
+  const { data } = await sb.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) { showLogin(); throw new Error("ログインしてください"); }
+  const r = await fetch(HFN, { method:"POST", headers:{ "Content-Type":"application/json", Authorization:`Bearer ${token}` }, body:JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || `エラー (${r.status})`);
+  return d;
+}
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const todayStr = () => ymd(new Date());
+const HB = { y:new Date().getFullYear(), m:new Date().getMonth(), sel:todayStr(), data:null, loading:false };
+const hbAll = () => HB.data ? [...HB.data.auto, ...HB.data.manual.map(h => ({ ...h, auto:false }))] : [];
+const hbDone = (h, day) => h.days && h.days[day] != null;
+function hbStreak(h) {
+  // 今日（今日がまだなら昨日）からさかのぼって続いている日数
+  let d = new Date(); if (!hbDone(h, ymd(d))) d.setDate(d.getDate() - 1);
+  let n = 0; while (hbDone(h, ymd(d))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+async function loadHabits() {
+  if (HB.loading) return; HB.loading = true;
+  const first = new Date(HB.y, HB.m, 1), last = new Date(HB.y, HB.m + 1, 0);
+  const back = new Date(); back.setDate(back.getDate() - 60); // 連続日数のために少し前から
+  const from = ymd(first < back ? first : back), to = ymd(last);
+  try { HB.data = await hapi({ action:"month", from, to }); renderHabits(); }
+  catch (e) { $("hbSum").textContent = "読み込めませんでした：" + e.message; }
+  finally { HB.loading = false; }
+}
+function renderHabits() {
+  const all = hbAll(), today = todayStr();
+  $("hbTitle").textContent = `${HB.y}年${HB.m+1}月`;
+  const isNow = HB.y === new Date().getFullYear() && HB.m === new Date().getMonth();
+  $("hbNext").disabled = isNow;
+  const doneToday = all.filter(h => hbDone(h, today)).length;
+  $("hbSum").textContent = `今日 ${doneToday}/${all.length}　・　${all.filter(h => h.error).map(h => h.name + "は読めませんでした").join("、")}`.replace(/　・　$/, "");
+  // カレンダー（日曜はじまり）
+  const first = new Date(HB.y, HB.m, 1), days = new Date(HB.y, HB.m + 1, 0).getDate();
+  let html = ["日","月","火","水","木","金","土"].map((w,i) => `<div class="wd${i===0?" sun":i===6?" sat":""}">${w}</div>`).join("");
+  for (let i = 0; i < first.getDay(); i++) html += `<div class="hb-day out"></div>`;
+  for (let d = 1; d <= days; d++) {
+    const ds = ymd(new Date(HB.y, HB.m, d));
+    const dots = all.filter(h => hbDone(h, ds)).map(h => `<i style="background:${esc(h.color)}"></i>`).join("");
+    html += `<div class="hb-day${ds===today?" today":""}${ds===HB.sel?" sel":""}${ds>today?" future":""}" data-day="${ds}"><span class="n">${d}</span><span class="dots">${dots}</span></div>`;
+  }
+  $("hbCal").innerHTML = html;
+  $("hbCal").querySelectorAll(".hb-day[data-day]").forEach(el => el.onclick = () => { HB.sel = el.dataset.day; renderHabits(); });
+  // 選んだ日
+  const sel = HB.sel, sd = new Date(sel + "T00:00:00");
+  const label = sel === today ? "今日" : `${sd.getMonth()+1}月${sd.getDate()}日（${"日月火水木金土"[sd.getDay()]}）`;
+  $("hbPanel").innerHTML = `<div class="dt">${label}</div>` + all.map(h => {
+    const v = h.days?.[sel], ok = v != null;
+    const note = typeof v === "string" ? v : "";
+    const right = h.auto
+      ? `<span class="st${ok?" ok":""}">${ok ? "✓ " + esc(note) : (h.error ? "読めません" : "—")}</span>`
+      : `<button class="hb-tg${ok?" on":""}" data-id="${h.id}" aria-label="${esc(h.name)}をつける" ${sel>today?"disabled":""}>${ok?"✓":""}</button>`;
+    return `<div class="hb-row"><span class="ic">${esc(h.icon)}</span><span class="nm">${esc(h.name)}<small>${h.auto ? esc(h.app) + "から自動" : "手でつける"}</small></span>${right}</div>`;
+  }).join("");
+  $("hbPanel").querySelectorAll(".hb-tg").forEach(b => b.onclick = () => hbToggle(b.dataset.id, b));
+  // 一覧（今月の日数・連続）
+  const pre = `${HB.y}-${String(HB.m+1).padStart(2,"0")}-`;
+  $("hbLegend").innerHTML = all.map(h => {
+    const n = Object.keys(h.days || {}).filter(k => k.startsWith(pre)).length, st = hbStreak(h);
+    const ed = h.auto ? "" : `<button class="ed" data-id="${h.id}" aria-label="${esc(h.name)}を編集">…</button>`;
+    return `<div class="lg"><i style="background:${esc(h.color)}"></i><span class="nm">${esc(h.icon)} ${esc(h.name)}</span><span class="ct">今月${n}日${st ? `・${st}日連続` : ""}</span>${ed}</div>`;
+  }).join("");
+  $("hbLegend").querySelectorAll(".ed").forEach(b => b.onclick = () => hbEdit(b.dataset.id));
+}
+async function hbToggle(id, btn) {
+  const h = HB.data.manual.find(x => x.id === id); if (!h) return;
+  const on = h.days[HB.sel] == null;
+  if (on) h.days[HB.sel] = true; else delete h.days[HB.sel];
+  renderHabits();
+  try { await hapi({ action:"toggle", id, day:HB.sel, on }); }
+  catch (e) { if (on) delete h.days[HB.sel]; else h.days[HB.sel] = true; renderHabits(); toast(e.message, 4000); }
+}
+const HB_COLORS = ["#64473a","#2383e2","#0f7b6c","#d9730d","#9065b0","#e03e3e","#cb912f","#c14c8a"];
+$("hbAdd").onclick = async () => {
+  const name = (prompt("習慣の名前（例：ストレッチ）") || "").trim(); if (!name) return;
+  const icon = (prompt("アイコンにする絵文字（空のままなら ✓）") || "").trim();
+  try { await hapi({ action:"add", name, icon, color:HB_COLORS[(HB.data?.manual.length || 0) % HB_COLORS.length] }); await loadHabits(); toast("足しました"); }
+  catch (e) { toast(e.message, 4000); }
+};
+async function hbEdit(id) {
+  const h = HB.data.manual.find(x => x.id === id); if (!h) return;
+  const name = prompt("名前を変える（空にすると一覧から外します）", h.name);
+  if (name === null) return;
+  try {
+    if (!name.trim()) { if (!confirm(`「${h.name}」を一覧から外しますか？（これまでの記録は残ります）`)) return; await hapi({ action:"remove", id }); }
+    else await hapi({ action:"rename", id, name:name.trim() });
+    await loadHabits();
+  } catch (e) { toast(e.message, 4000); }
+}
+$("hbPrev").onclick = () => { HB.m--; if (HB.m < 0) { HB.m = 11; HB.y--; } HB.sel = ymd(new Date(HB.y, HB.m, 1)); loadHabits(); };
+$("hbNext").onclick = () => { HB.m++; if (HB.m > 11) { HB.m = 0; HB.y++; } const t = new Date(); HB.sel = (HB.y === t.getFullYear() && HB.m === t.getMonth()) ? todayStr() : ymd(new Date(HB.y, HB.m, 1)); loadHabits(); };
 async function load() {
   if (firstRender && !$("apps").children.length) Motion.skeleton($("apps"), 7);
+  loadHabits();
   try {
     SETTINGS = (await api({ action:"list" })).settings; render();
     if (firstRender) { Motion.rise($("apps")); Motion.badges($("apps")); firstRender = false; }

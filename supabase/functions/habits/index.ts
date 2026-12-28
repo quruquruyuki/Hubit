@@ -1,0 +1,213 @@
+// Orbix の「習慣」ページ用の関数（習慣トラッカー）
+// ほかのアプリの記録から「その日にやったか」を自動で拾い、手でつける習慣（プロテインなど）と合わせて返す。
+//   運動   … Gritlog（wl_workouts.date）
+//   読書   … Deepreader（dp_items の kind=session。読み始めた時刻の日本の日付。1分以上）
+//   勉強   … Lerno（sd_sessions.day）
+//   日記   … Pastalk（Notion の Diary データベースの Date）
+//   早起き … Wakelap（wu_wakeups.woke_at が日本時間 6:00 までなら達成。時刻も返す）
+//   英会話 … Lingrow（ek_sessions.created_at の日本の日付）
+// 手でつける習慣は表 ht_habits / ht_checks（RLS有効・ポリシーなし＝この関数からだけ読み書き）
+// action: month（from〜to の記録）/ toggle（手の習慣の1日をつける・外す）/ add / rename / remove（手の習慣）
+// 使うシークレット: ALLOWED_EMAIL / NOTION_API_KEY / NOTION_DATABASE_ID（どれもほかのアプリと共通）
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
+class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
+
+const norm = (k: string) => k.toUpperCase().replace(/[^A-Z0-9]/g, "");
+function env(name: string, ...aliases: string[]): string {
+  const wanted = new Set([name, ...aliases].map(norm));
+  for (const [k, v] of Object.entries(Deno.env.toObject())) if (wanted.has(norm(k))) return v.trim().replace(/^["']|["']$/g, "").trim();
+  return "";
+}
+const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const db = createClient(SB_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", { auth: { persistSession: false } });
+
+async function whoami(req: Request) {
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) throw new HttpError(401, "ログインしてください");
+  const { data, error } = await createClient(SB_URL, Deno.env.get("SUPABASE_ANON_KEY") ?? "").auth.getUser(token);
+  if (error || !data?.user) throw new HttpError(401, "ログインし直してください");
+  const allowed = env("ALLOWED_EMAIL").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
+  if (!allowed.includes(String(data.user.email ?? "").toLowerCase())) throw new HttpError(403, "このアカウントでは使えません");
+  return data.user.id as string;
+}
+
+// 日本時間の日付と時刻
+const jst = (t: number | string) => new Date(new Date(t).getTime() + 9 * 3600e3);
+const jstDay = (t: number | string) => jst(t).toISOString().slice(0, 10);
+const jstTime = (t: number | string) => jst(t).toISOString().slice(11, 16);
+const isDay = (s: unknown) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
+// 日本時間の日付 from〜to を UTC の時刻の範囲にする
+const startUtc = (d: string) => new Date(Date.parse(d + "T00:00:00Z") - 9 * 3600e3).toISOString();
+const endUtc = (d: string) => new Date(Date.parse(d + "T00:00:00Z") + 15 * 3600e3).toISOString();
+
+export const AUTO = [
+  { id: "workout", name: "運動", icon: "💪", color: "#0f7b6c", app: "Gritlog" },
+  { id: "reading", name: "読書", icon: "📖", color: "#d9730d", app: "Deepreader" },
+  { id: "study", name: "勉強", icon: "✏️", color: "#2383e2", app: "Lerno" },
+  { id: "diary", name: "日記", icon: "📝", color: "#9065b0", app: "Pastalk" },
+  { id: "wakeup", name: "早起き", icon: "☀️", color: "#cb912f", app: "Wakelap" },
+  { id: "english", name: "英会話", icon: "💬", color: "#e03e3e", app: "Lingrow" },
+];
+const WAKE_LIMIT = "06:00"; // この時刻までに「起きた」を押せたら早起き達成
+
+type Days = Record<string, string | true>; // 日付 → true（やった）か、補足（早起きの時刻など）
+type Auto = { days: Days; error?: string };
+
+async function safe(fn: () => Promise<Days>): Promise<Auto> {
+  try { return { days: await fn() }; } catch (e) { console.error(e); return { days: {}, error: String((e as Error)?.message ?? e).slice(0, 120) }; }
+}
+
+async function workout(uid: string, from: string, to: string): Promise<Days> {
+  const { data, error } = await db.from("wl_workouts").select("date").eq("user_id", uid).gte("date", from).lte("date", to).limit(5000);
+  if (error) throw error;
+  const d: Days = {};
+  for (const r of data ?? []) d[r.date] = true;
+  return d;
+}
+async function reading(uid: string, from: string, to: string): Promise<Days> {
+  // 読み始めた時刻（ミリ秒）で絞る。前後1日を広めに取ってから日本の日付で数える
+  const lo = Date.parse(startUtc(from)), hi = Date.parse(endUtc(to));
+  const { data, error } = await db.from("dp_items").select("data").eq("user_id", uid).eq("kind", "session").gte("updated", lo - 86400e3).limit(5000);
+  if (error) throw error;
+  const sec: Record<string, number> = {};
+  for (const r of data ?? []) {
+    const s = r.data ?? {};
+    if (s.deleted || typeof s.start !== "number" || s.start < lo || s.start >= hi) continue;
+    const day = jstDay(s.start);
+    sec[day] = (sec[day] ?? 0) + (Number(s.sec) || 0);
+  }
+  const d: Days = {};
+  for (const [day, n] of Object.entries(sec)) if (n >= 60) d[day] = `${Math.round(n / 60)}分`;
+  return d;
+}
+async function study(uid: string, from: string, to: string): Promise<Days> {
+  const { data, error } = await db.from("sd_sessions").select("day,minutes").eq("user_id", uid).gte("day", from).lte("day", to).limit(5000);
+  if (error) throw error;
+  const min: Record<string, number> = {};
+  for (const r of data ?? []) min[r.day] = (min[r.day] ?? 0) + (Number(r.minutes) || 0);
+  const d: Days = {};
+  for (const [day, n] of Object.entries(min)) d[day] = n ? `${n}分` : true;
+  return d;
+}
+async function english(uid: string, from: string, to: string): Promise<Days> {
+  const { data, error } = await db.from("ek_sessions").select("created_at").eq("user_id", uid).gte("created_at", startUtc(from)).lt("created_at", endUtc(to)).limit(5000);
+  if (error) throw error;
+  const d: Days = {};
+  for (const r of data ?? []) d[jstDay(r.created_at)] = true;
+  return d;
+}
+async function wakeup(from: string, to: string): Promise<Days> {
+  const { data, error } = await db.from("wu_wakeups").select("woke_at").gte("woke_at", startUtc(from)).lt("woke_at", endUtc(to)).order("woke_at").limit(5000);
+  if (error) throw error;
+  const first: Record<string, string> = {};
+  for (const r of data ?? []) { const day = jstDay(r.woke_at); if (!first[day]) first[day] = jstTime(r.woke_at); }
+  const d: Days = {};
+  for (const [day, t] of Object.entries(first)) if (t <= WAKE_LIMIT) d[day] = t;
+  return d;
+}
+async function diary(from: string, to: string): Promise<Days> {
+  const key = env("NOTION_API_KEY", "NOTION_KEY", "NOTION_TOKEN"), dbId = env("NOTION_DATABASE_ID", "NOTION_DB_ID", "DATABASE_ID").replace(/-/g, "");
+  if (!key || !dbId) throw new Error("Pastalk の Notion の設定が読めません");
+  const d: Days = {};
+  let cursor: string | undefined;
+  do {
+    const r = await fetch(`https://api.notion.com/v1/databases/${dbId}/query`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" },
+      body: JSON.stringify({ page_size: 100, start_cursor: cursor, filter: { and: [
+        { property: "Date", date: { on_or_after: from } }, { property: "Date", date: { on_or_before: to } }] } }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`Notion（${r.status}）${String(j?.message ?? "").slice(0, 80)}`);
+    for (const p of j.results ?? []) { const s = p?.properties?.Date?.date?.start; if (s) d[String(s).slice(0, 10)] = true; }
+    cursor = j.has_more ? j.next_cursor : undefined;
+  } while (cursor);
+  return d;
+}
+
+async function manual(uid: string, from: string, to: string) {
+  let { data: habits, error } = await db.from("ht_habits").select("id,name,icon,color,sort").eq("user_id", uid).eq("archived", false).order("sort").order("created_at");
+  if (error) throw new HttpError(500, error.message);
+  if (!habits?.length) {
+    // 初めて開いたとき：プロテインを入れておく
+    const ins = await db.from("ht_habits").insert({ user_id: uid, name: "プロテイン", icon: "🥤", color: "#64473a", sort: 0 }).select("id,name,icon,color,sort");
+    if (ins.error) throw new HttpError(500, ins.error.message);
+    habits = ins.data;
+  }
+  const ids = habits.map((h) => h.id);
+  const { data: checks, error: e2 } = await db.from("ht_checks").select("habit_id,day").eq("user_id", uid).in("habit_id", ids).gte("day", from).lte("day", to);
+  if (e2) throw new HttpError(500, e2.message);
+  return habits.map((h) => ({ ...h, days: Object.fromEntries((checks ?? []).filter((c) => c.habit_id === h.id).map((c) => [c.day, true])) }));
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "POSTのみ対応" }, 405);
+  try {
+    const uid = await whoami(req);
+    const b = await req.json().catch(() => ({}));
+    if (b.action === "month") {
+      if (!isDay(b.from) || !isDay(b.to) || b.from > b.to) throw new HttpError(400, "日付の範囲が正しくありません");
+      const [w, r, s, di, wu, en, man] = await Promise.all([
+        safe(() => workout(uid, b.from, b.to)), safe(() => reading(uid, b.from, b.to)), safe(() => study(uid, b.from, b.to)),
+        safe(() => diary(b.from, b.to)), safe(() => wakeup(b.from, b.to)), safe(() => english(uid, b.from, b.to)), manual(uid, b.from, b.to),
+      ]);
+      const got: Record<string, Auto> = { workout: w, reading: r, study: s, diary: di, wakeup: wu, english: en };
+      return json({
+        auto: AUTO.map((a) => ({ ...a, auto: true, ...got[a.id] })),
+        manual: man,
+        wakeLimit: WAKE_LIMIT,
+      });
+    }
+    if (b.action === "toggle") {
+      if (!isDay(b.day)) throw new HttpError(400, "日付が正しくありません");
+      const { data: h } = await db.from("ht_habits").select("id").eq("id", String(b.id ?? "")).eq("user_id", uid).maybeSingle();
+      if (!h) throw new HttpError(404, "習慣が見つかりません");
+      if (b.on) {
+        const { error } = await db.from("ht_checks").upsert({ user_id: uid, habit_id: h.id, day: b.day }, { onConflict: "habit_id,day" });
+        if (error) throw new HttpError(500, error.message);
+      } else {
+        const { error } = await db.from("ht_checks").delete().eq("habit_id", h.id).eq("day", b.day);
+        if (error) throw new HttpError(500, error.message);
+      }
+      return json({ ok: true });
+    }
+    if (b.action === "add") {
+      const name = String(b.name ?? "").trim().slice(0, 20);
+      if (!name) throw new HttpError(400, "名前を入れてください");
+      const icon = String(b.icon ?? "").trim().slice(0, 4) || "✓";
+      const { data: last } = await db.from("ht_habits").select("sort").eq("user_id", uid).order("sort", { ascending: false }).limit(1);
+      const { data, error } = await db.from("ht_habits").insert({ user_id: uid, name, icon, color: String(b.color ?? "#2383e2").slice(0, 9), sort: (last?.[0]?.sort ?? 0) + 1 }).select("id").single();
+      if (error) throw new HttpError(500, error.message);
+      return json({ id: data.id });
+    }
+    if (b.action === "rename") {
+      const name = String(b.name ?? "").trim().slice(0, 20);
+      if (!name) throw new HttpError(400, "名前を入れてください");
+      const patch: Record<string, string> = { name };
+      if (b.icon) patch.icon = String(b.icon).trim().slice(0, 4);
+      const { error } = await db.from("ht_habits").update(patch).eq("id", String(b.id ?? "")).eq("user_id", uid);
+      if (error) throw new HttpError(500, error.message);
+      return json({ ok: true });
+    }
+    if (b.action === "remove") {
+      // 記録は残したまま一覧から外す
+      const { error } = await db.from("ht_habits").update({ archived: true }).eq("id", String(b.id ?? "")).eq("user_id", uid);
+      if (error) throw new HttpError(500, error.message);
+      return json({ ok: true });
+    }
+    throw new HttpError(400, "不明な処理です");
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    if (status === 500) console.error(e);
+    return json({ error: String((e as Error)?.message ?? e) }, status);
+  }
+});

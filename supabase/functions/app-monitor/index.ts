@@ -76,7 +76,7 @@ const TARGETS: Target[] = [
   { app: "wakeup", repo: "Wakelap", name: "Wakelap", fns: ["wakeup"] },
   { app: "deepbook", repo: "Deepreader", name: "Deepreader", fns: ["deepbook", "deepbook-text", "deepbook-voice"] },
   { app: "photo-toolbox", repo: "Lenskit", name: "Lenskit", fns: [] }, // 関数なし（端末の中だけで動く）
-  { app: "app-settings", repo: "Orbix", name: "Orbix", fns: ["app-settings"], fresh: [
+  { app: "app-settings", repo: "Orbix", name: "Orbix", fns: ["app-settings", "habits"], fresh: [
     { label: "update-fx（ドル円の毎朝の更新）", app: "global", key: "usd_jpy", hours: 30 },
     { label: "check-models（新しいモデルの週1回の確認）", app: "system", key: "model_check", field: "checked_at", hours: 8 * 24 + 6 } ] },
 ];
