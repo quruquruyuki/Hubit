@@ -63,6 +63,7 @@ const TARGETS: Target[] = [
   { app: "study", repo: "Lerno", name: "Lerno", fns: ["study", "study-lesson", "study-plan", "study-push"] },
   { app: "okuru", repo: "Okuru", name: "Okuru", fns: ["okuru"] },
   { app: "suikou", repo: "Drafinal", name: "Drafinal", fns: ["suikou"] },
+  { app: "tmr-toolbox", repo: "MRkit", name: "MRkit", fns: [] }, // 関数なし（リンク集）
   { app: "menkai", repo: "MRoute", name: "MRoute", fns: ["menkai"] },
   { app: "house-builder", repo: "House-builder", name: "House builder", fns: ["house-builder", "house-builder-land", "house-builder-equip", "house-builder-board", "house-builder-layout", "house-builder-paint", "house-builder-estimate"] },
   { app: "yugen", repo: "Re-mind", name: "Re-mind", fns: ["yugen", "remind-quotes"] },
