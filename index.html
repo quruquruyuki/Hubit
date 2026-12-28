@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Orbix">
+<meta name="apple-mobile-web-app-title" content="Hubit">
 <meta name="theme-color" content="#ffffff">
-<title>Orbix</title>
+<title>Hubit</title>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
@@ -168,7 +168,7 @@
 </head>
 <body>
 
-<header><h1>Orbix</h1><button id="logout" class="hidden">ログアウト</button></header>
+<header><h1>Hubit</h1><button id="logout" class="hidden">ログアウト</button></header>
 
 <!-- ログイン -->
 <main id="loginView" class="hidden">
@@ -205,7 +205,7 @@
 
   <h2>アプリ</h2>
   <div class="apps" id="apps"></div>
-  <div class="hint" style="margin-top:8px">「開く」でアプリへ。名前をタップすると使うAIモデルを変えられます（各アプリには1分以内に反映）。名前の由来もそこにあります。Orbixは、全アプリがまわりを回る中心という意味です。</div>
+  <div class="hint" style="margin-top:8px">「開く」でアプリへ。名前をタップすると使うAIモデルを変えられます（各アプリには1分以内に反映）。名前の由来もそこにあります。Hubitは、hub（中心）＋habit（習慣）。全アプリの中心で、毎日の習慣も見る場所という意味です。</div>
 
   <h2 id="monitor">見回り</h2>
   <div class="card">
@@ -215,7 +215,7 @@
     </div>
     <div class="mon-list" id="monProblems"></div>
     <details class="monok" id="monOkWrap"><summary id="monOkSum">動いているアプリ</summary><div class="mon-list" id="monOk"></div></details>
-    <label class="switch"><span class="tx">AIも確かめる<small>オフ（ふだん）は、ページが開くかと関数が返事するかだけを見るので無料です。オンにすると、Orbixで選んでいる各AIモデルに短い質問を1回ずつ送って答えるかまで見るため、少しお金がかかります（1回の見回りで1円もかからない程度）。</small></span><input type="checkbox" id="monAi"></label>
+    <label class="switch"><span class="tx">AIも確かめる<small>オフ（ふだん）は、ページが開くかと関数が返事するかだけを見るので無料です。オンにすると、Hubitで選んでいる各AIモデルに短い質問を1回ずつ送って答えるかまで見るため、少しお金がかかります（1回の見回りで1円もかからない程度）。</small></span><input type="checkbox" id="monAi"></label>
     <div class="row"><button class="small" id="monPush">通知を受け取る</button><button class="small hidden" id="monTest">テスト通知</button></div>
     <div class="hint" id="monPushHint" style="margin-top:6px">毎朝7時ごろに自動で見回り、止まっている所があればこの端末に通知します。iPhoneはこのページをホーム画面に追加してから開くと通知を受け取れます。</div>
   </div>
@@ -323,7 +323,7 @@ const repoName = id => APPS.find(a => a.id === id)?.repo || id;
 const urlOf = id => `https://quruquruyuki.github.io/${repoName(id)}/`;
 const repoOf = id => `https://github.com/quruquruyuki/${repoName(id)}`;
 function renderGh() {
-  const all = [...APPS, { id:"app-settings", repo:"Orbix", name:"Orbix", desc:"このページ" }];
+  const all = [...APPS, { id:"app-settings", repo:"Hubit", name:"Hubit", desc:"このページ" }];
   $("ghLinks").innerHTML =
     `<a href="https://github.com/quruquruyuki?tab=repositories" target="_blank" rel="noopener"><b>リポジトリ一覧</b><span>quruquruyuki</span></a>` +
     all.map(a => `<a href="${repoOf(a.id)}" target="_blank" rel="noopener"><b>${esc(a.name)}</b><span>${esc(a.id)}</span></a>`).join("");

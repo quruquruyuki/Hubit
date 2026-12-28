@@ -76,7 +76,7 @@ const TARGETS: Target[] = [
   { app: "wakeup", repo: "Wakelap", name: "Wakelap", fns: ["wakeup"] },
   { app: "deepbook", repo: "Deepreader", name: "Deepreader", fns: ["deepbook", "deepbook-text", "deepbook-voice"] },
   { app: "photo-toolbox", repo: "Lenskit", name: "Lenskit", fns: [] }, // 関数なし（端末の中だけで動く）
-  { app: "app-settings", repo: "Orbix", name: "Orbix", fns: ["app-settings", "habits"], fresh: [
+  { app: "app-settings", repo: "Hubit", name: "Hubit", fns: ["app-settings", "habits"], fresh: [
     { label: "update-fx（ドル円の毎朝の更新）", app: "global", key: "usd_jpy", hours: 30 },
     { label: "check-models（新しいモデルの週1回の確認）", app: "system", key: "model_check", field: "checked_at", hours: 8 * 24 + 6 } ] },
 ];
@@ -264,7 +264,7 @@ async function vapid() {
   const rows: any[] = r.ok ? await r.json() : [];
   const pub = rows.find((x) => x.name === "vapid_public")?.value, priv = rows.find((x) => x.name === "vapid_private")?.value;
   if (!pub || !priv) throw new Error("通知の鍵（VAPID）が見つかりません");
-  if (!vapidReady) { webpush.setVapidDetails("https://quruquruyuki.github.io/Orbix/", pub, priv); vapidReady = true; }
+  if (!vapidReady) { webpush.setVapidDetails("https://quruquruyuki.github.io/Hubit/", pub, priv); vapidReady = true; }
   return pub as string;
 }
 async function push(title: string, body: string) {
@@ -275,7 +275,7 @@ async function push(title: string, body: string) {
   for (const s of subs) {
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify({ title, body, tag: "app-monitor", url: "https://quruquruyuki.github.io/Orbix/#monitor" }), { TTL: 6 * 3600 });
+        JSON.stringify({ title, body, tag: "app-monitor", url: "https://quruquruyuki.github.io/Hubit/#monitor" }), { TTL: 6 * 3600 });
       sent++;
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;

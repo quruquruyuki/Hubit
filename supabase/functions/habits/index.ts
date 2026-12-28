@@ -1,4 +1,4 @@
-// Orbix の「習慣」ページ用の関数（習慣トラッカー）
+// Hubit の「習慣」ページ用の関数（習慣トラッカー）
 // ほかのアプリの記録から「その日にやったか」を自動で拾い、手でつける習慣（プロテインなど）と合わせて返す。
 //   運動   … Gritlog（wl_workouts.date）
 //   読書   … Deepreader（dp_items の kind=session。1分以上）か、Kindle・Kobo など電子書籍アプリを5分以上開いた日

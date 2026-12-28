@@ -1,6 +1,6 @@
 {
-  "name": "Orbix",
-  "short_name": "Orbix",
+  "name": "Hubit",
+  "short_name": "Hubit",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
